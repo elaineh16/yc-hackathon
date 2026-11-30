@@ -382,7 +382,7 @@ async function unfinishedChats(propertyIds: string[]): Promise<UnfinishedChat[]>
   return rows.map((c) => {
     const words = residentWordsOf(c.messages);
     const u = byId.get(c.unitId);
-    const reason: ReviewReason = c.reviewReason === "assistant_failed" || c.reviewReason === "call_ended" ? c.reviewReason : "unfinished";
+    const reason: ReviewReason = c.reviewReason === "assistant_failed" || c.reviewReason === "call_ended" || c.reviewReason === "circling" ? c.reviewReason : "unfinished";
     return {
       id: c.id,
       channel: c.channel === "VOICE" ? "VOICE" : "CHAT",

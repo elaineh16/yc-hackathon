@@ -48,7 +48,7 @@ Nothing in Relay reports an email as delivered to a person.
 | E | Repair complete: "Yes, resolved" / "No, still having problems" | resident | in-app + email | "No" reopens the case for the manager, who is told; the coordinator wakes (`NOT_FIXED`) |
 | F | No answer | resident, then manager | in-app + email | verification reminders stop at `maxReminders`; the manager is told once that they may close it as unverified; nothing is resolved automatically |
 | G | Relay cannot proceed: the model is offline, no approved vendor and discovery off or failed, a search not run | managers | in-app (+ email) | once per trigger |
-| H | A chat report the assistant did not finish: it could not reply, every attempt failed, or the resident stopped for 30 minutes with nothing filed (a possible emergency is filed at once instead, as a case) | the property's managers, with the resident's words; the resident, when a manager files it | in-app + email | once per review. Filing or closing it acknowledges every manager's alert. A new message after a close starts a new review |
+| H | A chat report the assistant did not finish: it could not reply, every attempt failed, it went in circles (a repeated reply, or 5 resident messages with nothing filed), or the resident stopped for 30 minutes with nothing filed (a possible emergency is filed at once instead, as a case) | the property's managers, with the resident's words; the resident, when a manager files it | in-app + email | once per review. Filing or closing it acknowledges every manager's alert. A new message after a close starts a new review |
 
 Approval reminders are daily, at most three per estimate.
 

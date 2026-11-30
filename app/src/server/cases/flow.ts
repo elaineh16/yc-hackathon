@@ -29,6 +29,9 @@ import {
   withCase,
 } from "./engine";
 
+/** Ends a sentence once: a time like "1:00 p.m." already ends with a period. */
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
 export type Done = { ok: true; repeated: boolean; status: string; caseId: string };
 const done = (c: LoadedCase, repeated = false): Done => ({ ok: true, repeated, status: c.status, caseId: c.id });
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -580,7 +583,7 @@ async function confirmSlot(tx: Tx, c: LoadedCase, a: LoadedAssignment, slot: Loa
   await tx.appointmentSlot.update({ where: { id: slot.id }, data: { status: "CONFIRMED", confirmedAt: now } });
   await tx.appointmentSlot.updateMany({ where: { assignmentId: a.id, id: { not: slot.id }, status: { in: ["PROPOSED", "ACCEPTED"] } }, data: { status: "SUPERSEDED" } });
   for (const s of a.slots) s.status = s.id === slot.id ? "CONFIRMED" : s.status === "PROPOSED" || s.status === "ACCEPTED" ? "SUPERSEDED" : s.status;
-  await move(tx, c, "CONFIRM_APPOINTMENT", by, { message: `Visit confirmed with ${a.vendor.name}: ${fmtWindow(slot.startAt, slot.endAt)}.`, dueAt: slot.startAt, vendorId: a.vendorId });
+  await move(tx, c, "CONFIRM_APPOINTMENT", by, { message: sentence(`Visit confirmed with ${a.vendor.name}: ${fmtWindow(slot.startAt, slot.endAt)}`), dueAt: slot.startAt, vendorId: a.vendorId });
   const body = `${a.vendor.name}, ${fmtWindow(slot.startAt, slot.endAt)}, ${c.unit.label}.`;
   await notify(tx, [...(await vendorUserIds(tx, a.vendorId)), ...(await managerIds(tx, c.propertyId)), c.residentId], c.id, `confirmed:${slot.id}`, { kind: "UPDATE", email: true, title: `Visit confirmed: ${c.title}`, body });
   return true;
@@ -608,7 +611,7 @@ export async function answerSlot(actor: ActorCtx, input: { slotId: string }): Pr
     if (!settled || c.status === "AWAITING_APPROVAL") {
       if (slot.status === "ACCEPTED") return { ...done(c, true), confirmed: false };
       await tx.appointmentSlot.update({ where: { id: slot.id }, data: { status: "ACCEPTED", residentAnsweredAt: new Date() } });
-      await addEvent(tx, c.id, actor, { type: "SLOT_CHOSEN", message: `${actor.name} chose ${fmtWindow(slot.startAt, slot.endAt)}. It will be confirmed once the manager approves the estimate.`, vendorId: slot.vendorId });
+      await addEvent(tx, c.id, actor, { type: "SLOT_CHOSEN", message: `${sentence(`${actor.name} chose ${fmtWindow(slot.startAt, slot.endAt)}`)} It will be confirmed once the manager approves the estimate.`, vendorId: slot.vendorId });
       return { ...done(c), confirmed: false };
     }
     await tx.appointmentSlot.update({ where: { id: slot.id }, data: { residentAnsweredAt: new Date() } });

@@ -42,7 +42,8 @@ The intake agent talks with the resident (chat) and files the report.
     it and gives the rules' safety advice, without waiting for the model.
   - **Unfinished chats go to a person:**
     - **When:** the assistant cannot reply, every attempt fails, or the resident stops for 30 minutes with nothing
-      filed.
+      filed. Also while the resident is still in the chat, if it goes in circles: Relay repeats a reply it already
+      gave, or 5 resident messages pass with nothing filed.
     - **Where:** the chat goes to the property's managers, with the resident's words, under "Unfinished chat
       reports" in the command center. They file it as a case or close it with a reason.
     - **What the resident sees:** a reply saying it was passed on, and a notification when a manager files it.
@@ -94,7 +95,7 @@ The coordinator reviews a case whenever something happens on it.
 | --- | --- |
 | Offer to a vendor | Only refs from `list_vendors`, which reads the property's approved directory. Blocked for emergencies, escalations, cases needing review, noise matters, or a vendor who already declined. Sent automatically only for ROUTINE cases at properties with autopilot on and a vendor with a Relay login; otherwise held for a manager. The model's stated reason is shown to the manager labelled "not checked" |
 | Resident update | Must pass the grounding check against what the resident may see; then always held for a manager |
-| Escalation | Runs at once only if the deterministic safety rules also see a hazard in the resident's words and facts; otherwise it is a suggestion for the manager |
+| Escalation | Runs at once only if the deterministic safety rules also see a hazard in the resident's words and facts. Otherwise it can only be a suggestion for the manager, and only if the model's reason names a danger: a reason that denies one ("There is no danger…") or names none is refused (`escalationReasonProblem`) |
 | Vendor discovery | Only when no approved vendor can take the case; searches are budgeted and cached (see [fiber.md](fiber.md)) |
 | Note on a discovered business | Kept only if grounded in the business's listing |
 
@@ -106,7 +107,9 @@ The coordinator reviews a case whenever something happens on it.
 
 The ElevenLabs voice agent ("Relay voice intake") talks with the resident and files through a client tool
 (`submit_report`) that calls the same server path as chat. The same policy applies: classification, the rules
-raising severity, and the server's confirmation.
+raising severity, and the server's confirmation. The browser forwards each line of the call to Relay as it happens,
+so a call that drops before filing still reaches a person
+([engineering/02-voice-safety-net.md](engineering/02-voice-safety-net.md), including the live and microphone tests).
 
 ## Models
 

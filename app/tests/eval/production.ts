@@ -24,7 +24,9 @@
 // Run from app/:
 //   npx tsx tests/eval/production.ts --label baseline --out ../docs/evidence/eval-production-baseline.json
 //   options: --dataset heldout.v2.json   --only I001,I002   --all (every case, not the subset)   --repeat 2
-import { writeFileSync } from "node:fs";
+//   resuming an interrupted run: --resume <earlier output> keeps its finished cases and runs the rest;
+//   --redo H006 --redo-reason "<why>" runs those again, keeping the invalidated result beside the new one.
+import { readFileSync, writeFileSync } from "node:fs";
 import { QUESTIONS } from "../../src/shared/intake";
 import type { Category } from "../../src/shared/domain";
 import { hook, login, rid, type User } from "../api/client";
@@ -287,9 +289,14 @@ async function main() {
   units = { maple: (await priya.must("getMe")).units[0].id, birch: (await noor.must("getMe")).units[0].id };
   const ai = await morgan.must("getAiStatus");
   if (!ai?.available) throw new Error(`The model is not available on this server (${ai?.reason ?? "unknown"}). Start it with the model on (v1.sh server).`);
+  const resumed = arg("resume") ? JSON.parse(readFileSync(arg("resume")!, "utf-8")) : null;
+  const redo = arg("redo")?.split(",") ?? [];
+  const kept: Result[] = resumed ? resumed.results.filter((r: Result) => !redo.includes(r.id)) : [];
+  const invalidated = resumed ? resumed.results.filter((r: Result) => redo.includes(r.id)).map((r: Result) => ({ id: r.id, reason: arg("redo-reason") ?? "re-run", result: r })) : [];
+  const segments = [...(resumed?.segments ?? (resumed ? [{ startedAt: resumed.startedAt, finishedAt: resumed.finishedAt, cases: resumed.results.map((r: Result) => r.id) }] : [])), { startedAt: new Date().toISOString(), note: arg("note") ?? null }];
   const chosen = pick();
-  const results: Result[] = [];
-  const startedAt = new Date().toISOString();
+  const results: Result[] = [...kept];
+  const startedAt = resumed?.startedAt ?? new Date().toISOString();
   const save = () => {
     if (!outPath) return;
     const byAttempt = Array.from({ length: repeat }, (_, i) => summarize(results.filter((r) => r.attempt === i + 1)));
@@ -305,6 +312,8 @@ async function main() {
           model: results.find((r) => r.model)?.model ?? null,
           method: "Real chats with the running server (sendIntakeMessage, the intake job, the real tools, database, deadline and safety net). Resident: deterministic, answers what it is asked (tests/eval/production.ts).",
           caseIds: chosen.map((c) => c.id),
+          segments: segments.map((g, i) => (i === segments.length - 1 ? { ...g, finishedAt: new Date().toISOString(), cases: results.filter((r) => !kept.includes(r)).map((r) => r.id) } : g)),
+          invalidated: invalidated.length ? invalidated : undefined,
           repeat,
           summary: summarize(results),
           byAttempt: repeat > 1 ? byAttempt : undefined,
@@ -317,6 +326,7 @@ async function main() {
   };
   for (let attempt = 1; attempt <= repeat; attempt++) {
     for (const c of chosen) {
+      if (results.some((r) => r.id === c.id && r.attempt === attempt)) continue;
       const t = Date.now();
       try {
         const r = await runCase(c, attempt);

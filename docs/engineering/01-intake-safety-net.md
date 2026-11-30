@@ -41,7 +41,11 @@ None of these are prompt problems, and no prompt text was changed.
      - the assistant cannot reply (model offline, or every attempt failed);
      - the server died in the turn on every attempt;
      - the resident stopped for 30 minutes (`INTAKE_IDLE_MINUTES`, at least 5) with something written and nothing
-       filed.
+       filed;
+     - the chat is going in circles, while the resident is still in it. Relay's reply repeats one it already gave,
+       or the resident has sent 5 messages with nothing filed. Added in V1.2, after the held-out run in
+       [04](04-production-path-eval.md) showed a 3B model asking the same question again and again. The resident is
+       told once that a person will read it. Nothing is filed without their confirmation.
    - **What the managers get:** a notification with the resident's words. It is needs-review if the rules rate the
      words above routine, otherwise action.
    - **Where they act:** an "Unfinished chat reports" panel in the command center. They either file it as a case
@@ -197,7 +201,8 @@ harness itself does not call `sendIntakeMessage`.
 - **No new detection.** See above: the held-out v2 misses still depend on the model.
 - **The 30-minute idle wait.**
   - A report the rules cannot read, and that the resident stops answering, reaches a person only after 30 minutes.
-    V013 is the example: a neighbour heard saying "please don't".
+    V013 is the example: a neighbour heard saying "please don't". A resident who keeps answering a chat that goes in
+    circles is no longer left waiting: since V1.2, such a chat reaches a person within 5 messages.
   - It can be shortened (`INTAKE_IDLE_MINUTES`), at the price of reviews of chats the resident was still writing.
 - **"Start over" sends nothing to review.** It abandons the chat, even if the words are concerning and the rules
   missed them.

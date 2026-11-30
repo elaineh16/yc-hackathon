@@ -19,7 +19,7 @@ import { kickEmail } from "../notify/email";
 import { mark, traced } from "../tracing";
 import { kickCoordinator } from "./coordinator";
 import { guardReply, intakeSystemPrompt, REOPEN_SCHEMA, secretsIn, SUBMIT_SCHEMA, type SubmitArgs, validateSubmit } from "./intakePolicy";
-import { REVIEW_REASONS, type ReviewReason, residentWordsOf, safetyScreen } from "./intakeSafety";
+import { goingInCircles, REVIEW_REASONS, type ReviewReason, residentWordsOf, safetyScreen } from "./intakeSafety";
 import { searchKnowledge } from "./knowledge";
 import { LlmUnavailable, llmConfig, type ChatMessage } from "./llm";
 import { bool, cleanFacts, oneOf, runLoop, str, type Step, type Tool } from "./loop";
@@ -315,6 +315,9 @@ const failureReply = async (conversationId: string, unavailable: boolean) => {
   return unavailable ? (passed ? OFFLINE_REPLY_PASSED : OFFLINE_REPLY) : passed ? SORRY_REPLY_PASSED : SORRY_REPLY;
 };
 /** A whole turn (every model call in it) must finish within this. A run still marked running well after it was interrupted. */
+const CIRCLING_NOTE =
+  "I don't seem to be getting there, so I've also passed our conversation to your property manager: a person will read what you've written. You can keep adding details here.";
+const SAME_QUESTION_TEST_REPLY = "Could you tell me a little more about the problem, and where exactly it is?";
 const TURN_BUDGET_MS = Number(process.env.INTAKE_TURN_BUDGET_MS) || 180_000;
 const STALE_TURN_MS = TURN_BUDGET_MS + 60_000;
 const MAX_TURN_ATTEMPTS = 2;
@@ -506,7 +509,8 @@ export async function runIntakeTurn(conversationId: string): Promise<{ status: s
   };
   try {
     faults.hit("intake.turn"); // test-only: a failure that is not the model's (the retry must still answer)
-    const out = await traced("relay.agent.intake", { conversationId: conv.id, turn: residentTurns }, () =>
+    // test-only: a model that keeps asking the same question, so the circling guard can be tested without a model (as in CI).
+    const out = faults.take("intake.sameQuestion") ? { text: SAME_QUESTION_TEST_REPLY, steps: [] as Step[] } : await traced("relay.agent.intake", { conversationId: conv.id, turn: residentTurns }, () =>
       runLoop(
         intakeSystemPrompt({ name: actor.name.split(" ")[0], unit: r.unit.label, property: r.unit.property.name, emergency: r.unit.property.emergencyInstructions, facts, now: new Date() }),
         history.map((m): ChatMessage => (m.role === "resident" ? { role: "user", content: m.text } : { role: "assistant", content: m.text })),
@@ -528,8 +532,19 @@ export async function runIntakeTurn(conversationId: string): Promise<{ status: s
     if (done) {
       await finishConversation(guarded.text, "SUBMITTED", null, done.filed, done.primary?.caseId ?? null);
       afterFiling(done.filed);
-    } else await finishConversation(guarded.text, "OPEN", null);
-    return { status: done ? "submitted" : "replied" };
+      return { status: "submitted" };
+    }
+    // The safety net's third part (intakeSafety.ts): a chat going in circles goes to a person now. Said once.
+    const circling = !(conv.reviewSince && !conv.reviewOutcome) && goingInCircles(history, guarded.text);
+    await finishConversation(circling ? `${guarded.text}\n\n${CIRCLING_NOTE}` : guarded.text, "OPEN", null);
+    if (circling) {
+      const passed = await flagForReview(conv.id, "circling").catch((e) => {
+        console.warn("[intake] could not pass a circling chat to a person; the idle sweep will:", (e as Error)?.name);
+        return false;
+      });
+      mark("relay.intake.circling", { conversationId: conv.id, turn: residentTurns, passed });
+    }
+    return { status: "replied" };
   } catch (e) {
     const unavailable = e instanceof LlmUnavailable;
     await prisma.agentRun.update({ where: { id: runId }, data: { status: "FAILED", error: unavailable ? e.reason : (e as Error)?.name || "error", steps: steps as object[], finishedAt: new Date(), durationMs: Date.now() - started } });

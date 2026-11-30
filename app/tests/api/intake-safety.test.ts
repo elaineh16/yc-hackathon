@@ -88,6 +88,34 @@ describe("a chat the assistant cannot answer is passed to a person", () => {
   });
 });
 
+describe("a chat going in circles is passed to a person while the resident is still in it", () => {
+  test("when Relay repeats a question, the resident is told and the managers have it, once", async () => {
+    // A model that keeps asking the same question (a test-only fault: there is no model here, as in CI).
+    await hook("fault", { point: "intake.sameQuestion", times: 3 });
+    const id = await start(daniel, danielUnit);
+    await daniel.must("sendIntakeMessage", { conversationId: id, text: "The hallway light outside my door keeps flickering." });
+    const first = await settled(daniel, danielUnit, id);
+    assert.equal(first.status, "OPEN");
+    assert.doesNotMatch(first.messages.at(-1).text, /passed our conversation/, "one question is not a circle");
+    assert.ok(!(await unfinished()).some((x) => x.id === id));
+    await daniel.must("sendIntakeMessage", { conversationId: id, text: "I'm not sure." });
+    const second = await settled(daniel, danielUnit, id);
+    assert.equal(second.status, "OPEN", "nothing is filed without the resident");
+    assert.match(second.messages.at(-1).text, /passed our conversation to your property manager/);
+    const item = (await unfinished()).find((x) => x.id === id);
+    assert.ok(item, "in front of the managers now, not after 30 minutes idle");
+    assert.equal(item.reason, "circling");
+    assert.match(item.reasonText, /kept asking without filing/);
+    assert.match(item.words, /hallway light/);
+    await daniel.must("sendIntakeMessage", { conversationId: id, text: "Still not sure." });
+    const third = await settled(daniel, danielUnit, id);
+    assert.doesNotMatch(third.messages.at(-1).text, /passed our conversation/, "the resident is told once");
+    const alerts = ((await morgan.must("getNotifications")).items as any[]).filter((n) => /Unfinished chat report/.test(n.title) && /hallway light/.test(n.body));
+    assert.equal(alerts.length, 1, "the managers are alerted once");
+    await morgan.must("closeUnfinishedChat", { conversationId: id, note: "Test: handled by phone." });
+  });
+});
+
 describe("closing without a case", () => {
   test("needs a reason, removes it from the queue, and a new message puts it back", async () => {
     const id = await start(priya, priyaUnit);

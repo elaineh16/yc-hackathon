@@ -71,6 +71,31 @@ A voice call runs between the resident's browser and ElevenLabs, not through Rel
 - API 109/109, the earlier 97 plus these 12;
 - the two chat safety-net browser journeys.
 
+## Live verification (2026-11-29, the user's own ElevenLabs workspace)
+
+The key from the earlier teammate workspace was rejected (`401`). The user created their own account (free plan) and
+saved a new key in `app/.env.server`, which is never printed or committed.
+
+1. **Setup.** `app/scripts/elevenlabs-setup.mjs` created the "Relay voice intake" agent and its `submit_report`
+   client tool in the user's workspace (no purchase or upgrade). The agent uses Claude Haiku 4.5 with a 5-minute cap
+   per call, and `EL_AGENT_INTAKE_ID` points to it. `--check` passed all 11 checks.
+2. **Session token.** `startVoiceIntake` returned a WebRTC conversation token in 0.4 s; the key stays on the server.
+3. **Two automated calls in Chrome,** with a synthetic voice played into a fake microphone (about 1.2 of the
+   free 15 call minutes):
+   - **Silent:** the agent greeted Priya by name and nothing was filed. The sweep later closed the call's record as
+     ABANDONED, and nobody was asked to review it (the resident said nothing).
+   - **A leak report:** the agent asked, read the details back, filed only after "Yes, that's right", and read out
+     Relay's result (RLY-1484). In PostgreSQL that is a VOICE case (plumbing, routine, waiting on the manager) and a
+     SUBMITTED call record with its 7 lines. Speech recognition dropped "kitchen" from the first line.
+4. **The user's own microphone call** (20:38 EST, 99 s): they described a shower head that had come off. The agent
+   asked what came off, whether water was still running and whether any was near electrics, read it back, filed on
+   "True" and read out RLY-1485. The case, the 15-line transcript, the history and the AI proposals were exported
+   before any test reset the data: [docs/evidence/voice-mic-test-RLY-1485.json](../evidence/voice-mic-test-RLY-1485.json).
+
+That call also surfaced a coordinator defect: the local model suggested escalating "There is no danger to people or
+the building here". Policy held it back as a suggestion, but it reached the manager as "Relay AI suggests escalating".
+Fixed in `0784116`: such a reason is now refused (`tests/unit/escalation-reason.test.ts`).
+
 ## Limits
 
 - **It depends on the browser forwarding each line.** If a tab is closed within a second of the resident speaking, their last line may never reach Relay. ElevenLabs keeps the full transcript under the call's id, which Relay records (`externalId`), but Relay does not fetch it. Fetching it would need ElevenLabs' post-call webhook to a public URL, or a fetch by id from the server; neither is built.
@@ -79,6 +104,8 @@ A voice call runs between the resident's browser and ElevenLabs, not through Rel
 - **Danger after a filing only raises an alert.** It does not escalate the case by itself.
 - **One report per call.** A second problem needs a second call; the agent's prompt says so.
 - **The merged-report fix is client code, with no automated test.** No browser test can hold a real call in CI.
+- **Voice is verified by hand.** One automated live call and one real microphone call on the user's workspace, on
+  the free plan (15 call minutes a month). There is no voice test in CI.
 - **Trivial calls still go to a manager.** A resident who says "sorry, wrong button" and hangs up creates a review item that a manager closes with a note. This is conservative by design.
 
 ## Reproduction

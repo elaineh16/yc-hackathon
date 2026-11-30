@@ -2,7 +2,7 @@
 // assistant does. Pure logic; the server paths are covered in tests/api/intake-safety.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { idleReviewDue, residentWordsOf, safetyScreen } from "../../src/server/agent/intakeSafety.ts";
+import { CIRCLE_AFTER_MESSAGES, goingInCircles, idleReviewDue, repeatsEarlierReply, residentWordsOf, safetyScreen } from "../../src/server/agent/intakeSafety.ts";
 
 describe("the safety screen reads residents' chat words with the filing rules", () => {
   test("possible emergencies are caught from a chat message", () => {
@@ -51,5 +51,32 @@ describe("an unfinished conversation goes to a person once it is idle", () => {
     assert.equal(idleReviewDue({ ...base, channel: "VOICE", updatedAt: ago(4) }, now), false);
     assert.equal(idleReviewDue({ ...base, channel: "CHAT", updatedAt: ago(6) }, now), false);
     assert.equal(idleReviewDue({ ...base, updatedAt: ago(31) }, now), true, "a chat by default");
+  });
+});
+
+describe("a chat going in circles goes to a person", () => {
+  const greeting = { role: "relay", text: "Hi Priya, I'm Relay. Tell me what's wrong in your own words, and I'll ask anything else I need." };
+  const r = (text: string) => ({ role: "resident", text });
+  const a = (text: string) => ({ role: "relay", text });
+  test("a reply that repeats an earlier one, near enough word for word", () => {
+    const asked = "Is the water still coming out of the pipe under the sink right now, or has it stopped?";
+    assert.equal(repeatsEarlierReply("Is the water still coming out of the pipe under the sink, or has it stopped?", [asked]), true);
+    assert.equal(repeatsEarlierReply("Thanks. Is anything near the water plugged in, like a power bar or an appliance?", [asked]), false, "a new question is not a repeat");
+    assert.equal(repeatsEarlierReply("Okay.", ["Okay."]), false, "too short to judge");
+  });
+  test("is caught on the turn Relay repeats itself", () => {
+    const history = [greeting, r("The pipe under my kitchen sink is leaking."), a("Is the water still coming out of the pipe under the sink right now, or has it stopped?"), r("I don't know.")];
+    assert.equal(goingInCircles(history, "Is the water still coming out of the pipe under the sink right now, or has it stopped?"), true);
+    assert.equal(goingInCircles(history, "Thanks. Is anything near the water plugged in, like a power bar or an appliance?"), false);
+  });
+  test("the greeting is not a reply to the resident", () => {
+    assert.equal(goingInCircles([greeting, r("My kitchen tap drips.")], greeting.text), false, "nothing to repeat yet");
+  });
+  test("or once the resident has sent enough messages with nothing filed", () => {
+    const history = [greeting];
+    for (let i = 1; i <= CIRCLE_AFTER_MESSAGES; i++) history.push(r(`Message number ${i} about the dripping tap.`), a(`Question number ${i}: which tap, and since when ${"?".repeat(i)}`));
+    history.pop();
+    assert.equal(goingInCircles(history, "A different question about the kitchen tap and the cabinet below it."), true);
+    assert.equal(goingInCircles(history.slice(0, -2), "A different question about the kitchen tap and the cabinet below it."), false, "one message fewer, and no repeat");
   });
 });
