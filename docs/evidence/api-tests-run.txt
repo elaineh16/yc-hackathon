@@ -1,0 +1,211 @@
+# API tests, 2026-11-30 00:58:30 EST
+$ npx tsx --test --test-concurrency=1 tests/api/workflow.test.ts tests/api/reliability.test.ts tests/api/discovery.test.ts tests/api/followups.test.ts tests/api/v11.test.ts tests/api/audit.test.ts tests/api/intake-safety.test.ts tests/api/voice-safety.test.ts
+▶ H1: a vendor shared with another property cannot be changed from one of them
+  ✔ a vendor also used at Birch House is read-only for Maple Court's manager (74.785752ms)
+  ✔ a vendor used only at the manager's own properties can still be edited (21.390017ms)
+✔ H1: a vendor shared with another property cannot be changed from one of them (401.460896ms)
+▶ M2: resuming an escalation ends the emergency
+  ✔ after a manager resumes it, the case is no longer an emergency and can be routed normally (143.455774ms)
+✔ M2: resuming an escalation ends the emergency (143.705657ms)
+▶ M5: what a contractor sees
+  ✔ entry instructions are shown only after the vendor accepts the job (133.197569ms)
+  ✔ a vendor whose job is done does not see the next vendor's work on the reopened case (289.462442ms)
+✔ M5: what a contractor sees (423.068504ms)
+▶ M6: limits on paid and abusable paths
+  ✔ a resident who sends too many reports in an hour is asked to wait (187.796541ms)
+  ✔ repeated failed sign-ins lock the username for a while, even with the right password (147.668394ms)
+✔ M6: limits on paid and abusable paths (336.019941ms)
+▶ M7: an intake turn that fails is retried and the resident gets a reply
+  ✔ a failure that is not the model's is retried by the job, and the retry answers (10130.942687ms)
+✔ M7: an intake turn that fails is retried and the resident gets a reply (10131.630811ms)
+▶ discovery is only for missing coverage
+  ✔ a vendor exists: no discovery, and asking for one is refused (1837.981498ms)
+✔ discovery is only for missing coverage (2101.252418ms)
+▶ no vendor: search, check, review, onboard, resume
+  ✔ no approved heating and cooling vendor at Maple Court: a discovery runs and keeps source-backed candidates (3858.331849ms)
+  ✔ wrong category and non-businesses are filtered with the reason; duplicates of a known vendor are flagged (0.496718ms)
+  ✔ the resident never sees discovery; managers are told and the next step says what to do (76.50917ms)
+  ✔ a cached result is reused for the next case: no new call (1789.322934ms)
+  ✔ a forced new search keeps more candidates, flags wrong area and missing contacts, and never duplicates rows (2141.844805ms)
+  ✔ an unverified candidate cannot be dispatched or onboarded (71.048956ms)
+  ✔ reject needs a reason and can be reopened; verify needs a note (66.337358ms)
+  ✔ onboarding a verified business approves it here and the waiting case resumes (109.11191ms)
+  ✔ a duplicate of an existing vendor approves that vendor here instead of creating another (48.489598ms)
+  ✔ missing contact details must be supplied before onboarding (40.57267ms)
+✔ no vendor: search, check, review, onboard, resume (8203.192233ms)
+▶ failures never block the case
+  ✔ no results: the case continues and a manager can add a vendor by hand (7722.448616ms)
+  ✔ the API is down: three attempts, then a clear failure, and the case is still workable (15730.125856ms)
+  ✔ credits exhausted: no search is made when the balance is empty; a 402 mid-search fails without retrying (6067.898077ms)
+  ✔ no key configured: the search is skipped, managers are told, and the case is not blocked (1784.964549ms)
+✔ failures never block the case (31387.772996ms)
+▶ the daily budget: what was spent, on the day it was spent, whatever runs at once
+  ✔ searches asked for yesterday and approved today count today: three run, and the fourth is skipped (16106.207674ms)
+  ✔ searches run at the same moment cannot overshoot it: the decision and the reservation share one lock (7996.55537ms)
+  ✔ a search that fails with a server error may still have been charged: every attempt keeps counting (20137.030112ms)
+✔ the daily budget: what was spent, on the day it was spent, whatever runs at once (44240.432703ms)
+▶ concurrency and interruption
+  ✔ concurrent requests create one discovery and one provider call (2710.020939ms)
+  ✔ a run interrupted after the paid call resumes from the saved response, without calling again (11112.001514ms)
+  ✔ a run interrupted on every attempt fails clearly after the last one (6213.654103ms)
+✔ concurrency and interruption (20129.064591ms)
+▶ fixture results and real results never mix
+  ✔ fixture businesses are not shown by a server that is not in fixture mode, and a reset deletes fixture searches (7864.938575ms)
+✔ fixture results and real results never mix (7865.174243ms)
+▶ A and recipients: the report is acknowledged to the right people only
+  ✔ the resident gets an in-app and an email acknowledgement; the manager is told; nobody else (229.008026ms)
+  ✔ the email links to the case (sign-in required) and carries minimal private information (9.090486ms)
+  ✔ each delivery is recorded as what it really was (16.266294ms)
+  ✔ people who did not opt in, or have no address, are skipped with the reason (145.048787ms)
+✔ A and recipients: the report is acknowledged to the right people only (656.719538ms)
+▶ B, C, D: actions with deadlines, reminders, and what happens when nobody answers
+  ✔ an offer names who must act, by when, and what happens otherwise; acting acknowledges it (443.04577ms)
+  ✔ C: the resident is asked to choose a time, reminded at most twice, then the manager is told once (452.1725ms)
+  ✔ declining every time tells the contractor to propose new ones (103.275203ms)
+  ✔ D: a confirmed visit gets one reminder ahead of time, to the resident and the contractor (532.240331ms)
+✔ B, C, D: actions with deadlines, reminders, and what happens when nobody answers (1658.823044ms)
+▶ E and F: completion asks the resident, unresolved reopens, silence is bounded
+  ✔ E: the resident is asked whether it is fixed; no reopens it and the manager is told (858.337715ms)
+  ✔ F: verification reminders stop at the limit; the manager is told once; sweeping again changes nothing (1218.057666ms)
+✔ E and F: completion asks the resident, unresolved reopens, silence is bounded (2176.986214ms)
+▶ reopen cycles: every round gets its own reminders, and the history matches what was sent
+  ✔ a second round of verification gets its own two reminders and its own notice to the manager (2108.192155ms)
+  ✔ a case resolved, reopened and resolved again tells the manager both times (253.126579ms)
+  ✔ a sweep reports what it wrote: run again at the same time, it reports nothing new (961.064721ms)
+  ✔ a rejected estimate followed by a new one gets its own approval reminder (1026.55882ms)
+✔ reopen cycles: every round gets its own reminders, and the history matches what was sent (4453.647996ms)
+▶ email delivery: duplicates, outages, retries and missing configuration
+  ✔ concurrent delivery passes send each email once (233.192399ms)
+  ✔ an SMTP outage: retried with backoff, recorded as failed after three attempts, nothing lost (422.261428ms)
+  ✔ no email configuration: email rows are skipped with the reason and in-app still works (75.105343ms)
+✔ email delivery: duplicates, outages, retries and missing configuration (843.712127ms)
+▶ G and emergencies: Relay says when it cannot proceed, and unacknowledged emergencies are raised once more
+  ✔ an unacknowledged emergency alert is raised again once, then not again (303.489012ms)
+  ✔ when the AI cannot review a case, the manager is told what is needed, once per trigger (21589.493875ms)
+✔ G and emergencies: Relay says when it cannot proceed, and unacknowledged emergencies are raised once more (21953.58155ms)
+▶ a possible emergency in a chat is filed at once, without the assistant
+  ✔ the server files it from the resident's words, escalates it and tells the resident (65.596098ms)
+✔ a possible emergency in a chat is filed at once, without the assistant (199.196484ms)
+▶ a chat the assistant cannot answer is passed to a person
+  ✔ with the assistant offline, the resident is told it was passed on, and the managers have it (1869.491295ms)
+  ✔ only the property's managers can act on it (36.864304ms)
+  ✔ a manager files it as a case, once, and the resident sees it filed (117.538573ms)
+✔ a chat the assistant cannot answer is passed to a person (2024.316079ms)
+▶ a chat going in circles is passed to a person while the resident is still in it
+  ✔ when Relay repeats a question, the resident is told and the managers have it, once (5656.172361ms)
+✔ a chat going in circles is passed to a person while the resident is still in it (5656.503664ms)
+▶ closing without a case
+  ✔ needs a reason, removes it from the queue, and a new message puts it back (3914.589632ms)
+✔ closing without a case (3916.287612ms)
+▶ the resident files the chat's words with the form instead
+  ✔ the chat is closed with the form's case, so it does not also wait for review (2222.721561ms)
+  ✔ only the resident's own chat is closed that way (2190.901823ms)
+  ✔ a resident cannot claim a manager or the safety rules filed their report (30.144537ms)
+✔ the resident files the chat's words with the form instead (4444.161802ms)
+▶ a failure that is not the model's also reaches a person
+  ✔ after the retry fails too, the conversation is in review (11727.092156ms)
+✔ a failure that is not the model's also reaches a person (11727.456203ms)
+▶ a turn the server dies in on every attempt
+  ✔ is taken over once, then given up and passed to a person instead of retried forever (5968.691513ms)
+✔ a turn the server dies in on every attempt (5968.997546ms)
+▶ the minute sweep closes empty conversations instead of reviewing them
+  ✔ a chat with nothing the resident said is abandoned, not sent to a person (77.23061ms)
+✔ the minute sweep closes empty conversations instead of reviewing them (77.433735ms)
+▶ authorization
+  ✔ no session: every operation is refused (6.121791ms)
+  ✔ roles: residents cannot manage, contractors cannot report, managers cannot act as vendors (74.167128ms)
+  ✔ a resident cannot read or act on another resident's case (57.578385ms)
+  ✔ a contractor cannot see or answer another contractor's job (72.243834ms)
+  ✔ a manager cannot see another property's cases (37.34942ms)
+  ✔ self sign-up is blocked (13.950947ms)
+✔ authorization (490.518639ms)
+▶ workflow rules
+  ✔ missing manager approval: work cannot be scheduled or started (122.713504ms)
+  ✔ contractor decline returns the case to the manager, and the vendor loses access (106.579176ms)
+  ✔ missing contractor response: the offer expires through the durable sweep, not a timer (1494.40907ms)
+  ✔ invalid transitions are refused with 409 (72.978373ms)
+  ✔ appointment conflict: a vendor cannot be booked twice for the same time (226.191773ms)
+  ✔ appointment conflict in one home: two vendors picked for the same time at once, exactly one is confirmed (1212.692162ms)
+  ✔ late approval: a chosen visit time that has already started is not confirmed; the resident is asked again (3664.536777ms)
+  ✔ a chosen time another booking took while the estimate waited: the resident is told, not left guessing (292.008004ms)
+  ✔ visit times sent twice, or retried at once, are added and announced once (162.807939ms)
+  ✔ cancellation after an offer withdraws it from the vendor (113.275016ms)
+  ✔ repeated and concurrent requests do not double up (167.970701ms)
+  ✔ completion without the resident's verification does not resolve the case (2319.805769ms)
+✔ workflow rules (9957.066002ms)
+▶ safety and failure
+  ✔ emergency escalation: a gas smell is escalated and routine dispatch is blocked (69.894432ms)
+  ✔ an unsupported category is saved and routed to a person (27.335201ms)
+  ✔ a failed database write saves nothing and a retry succeeds (48.703487ms)
+  ✔ voice intake is refused cleanly when the voice service rejects the credentials (280.939819ms)
+✔ safety and failure (427.683403ms)
+▶ the vendor directory is per property
+  ✔ a manager sees and edits only vendors listed at their own properties (40.639189ms)
+  ✔ removing a vendor's approval at one property stops offers there and nowhere else (105.022964ms)
+✔ the vendor directory is per property (316.16527ms)
+▶ new categories follow their own policy
+  ✔ neighbour noise is the manager's: no vendor can be offered it; it is handled directly and confirmed by the resident (99.481242ms)
+  ✔ a lockout goes to a person for an identity check, never to a vendor automatically (37.526277ms)
+  ✔ a lockout with a child inside is an emergency (27.104721ms)
+✔ new categories follow their own policy (165.157127ms)
+▶ a contractor asks for more money: only a manager can decide
+  ✔ the request needs an amount and a reason; it is the vendor's, and the resident does not see it (81.714021ms)
+  ✔ approval raises the approved maximum, and the final cost is checked against it (67.370093ms)
+✔ a contractor asks for more money: only a manager can decide (299.340827ms)
+▶ chat intake is asynchronous
+  ✔ sending returns at once with the message saved; a second message waits; the reply arrives from the job (2113.648508ms)
+✔ chat intake is asynchronous (2113.89423ms)
+▶ security
+  ✔ instructions inside a report are just text: nothing is approved, resolved or escalated by them (52.674339ms)
+  ✔ a user can acknowledge only their own notifications (13.814855ms)
+  ✔ the health check exposes configuration flags only (2.913147ms)
+  ✔ test hooks refuse anything outside their allowlist (2.187265ms)
+  ✔ notification preferences: email is opt-in and needs an address (29.266501ms)
+✔ security (101.354467ms)
+▶ a possible emergency said on a call is filed at once, by the rules
+  ✔ the resident's words are filed and escalated within the request, before the agent files anything (121.083987ms)
+✔ a possible emergency said on a call is filed at once, by the rules (266.325964ms)
+▶ a call that ends with nothing filed goes to a person at once
+  ✔ the managers have the resident's words, and the resident is told (114.563404ms)
+  ✔ only the property's managers can act on it, and nobody else can write into the call (20.094794ms)
+  ✔ a manager files it as a case, and the resident is told a person read the call (86.178775ms)
+✔ a call that ends with nothing filed goes to a person at once (221.312487ms)
+▶ when the voice agent files, the call is closed with its case
+  ✔ the end of the call goes to no one (98.467988ms)
+  ✔ calling back after a dropped call continues the same report, and the agent's filing settles its review (134.327293ms)
+  ✔ danger the resident describes after a non-emergency filing reaches the managers at once (118.50828ms)
+✔ when the voice agent files, the call is closed with its case (351.811229ms)
+▶ a call that goes silent without ending reaches a person from the minute sweep
+  ✔ after a few minutes of silence (a closed tab, a crash), not the chat's half hour (130.234334ms)
+  ✔ a call where the resident said nothing is closed, not sent to a person (72.849768ms)
+✔ a call that goes silent without ending reaches a person from the minute sweep (203.479992ms)
+▶ calls and chats stay apart
+  ✔ the chat page never opens a call's transcript, and a chat message cannot be sent into a call (61.986497ms)
+  ✔ another resident's call id gives them their own record, never the other resident's (63.25422ms)
+  ✔ malformed events are refused (14.239874ms)
+✔ calls and chats stay apart (139.830349ms)
+▶ Scenario 1: leaking kitchen sink, resident to resolution
+  ✔ 1-2. the resident reports it and it persists, routed to the manager (26.683342ms)
+  ✔ a retried submission returns the same case and creates nothing (15.618986ms)
+  ✔ 3. the manager sees the actual case; other people do not (41.075387ms)
+  ✔ 4. the manager assigns an approved plumber (only plumbers are eligible) (82.804885ms)
+  ✔ 5. the contractor signs in and receives the assignment; another contractor does not (30.173684ms)
+  ✔ 6. the contractor gives an estimate and availability (62.518377ms)
+  ✔ the resident's choice waits for the approval; work cannot start yet (38.237333ms)
+  ✔ 7-8. the manager approves; the visit is confirmed because everyone required has agreed (57.364176ms)
+  ✔ 9. the resident sees the appointment and the updated timeline (17.485108ms)
+  ✔ 10. the contractor does the work and reports it complete (68.442168ms)
+  ✔ completion is not resolution: only the resident can confirm, and the manager must wait (22.490888ms)
+  ✔ 11-12. the resident verifies; the case is RESOLVED with its full history (42.303481ms)
+✔ Scenario 1: leaking kitchen sink, resident to resolution (669.813814ms)
+▶ Scenario 2: the same engine handles an appliance case (approved by policy)
+  ✔ a washer that will not drain goes from report to resolution (204.115952ms)
+✔ Scenario 2: the same engine handles an appliance case (approved by policy) (204.33414ms)
+ℹ tests 121
+ℹ suites 40
+ℹ pass 121
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 208061.943123

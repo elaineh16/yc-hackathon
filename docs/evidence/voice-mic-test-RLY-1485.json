@@ -1,0 +1,281 @@
+{
+    "case": {
+        "ref": "RLY-1485",
+        "title": "Showerhead detached from wall",
+        "holder": "MANAGER",
+        "status": "AWAITING_ASSIGNMENT",
+        "channel": "VOICE",
+        "summary": "Priya's showerhead in unit four B detached and fell to the floor. Water is on the bathroom floor but has stopped flowing. The showerhead needs to be reattached and the cause of the detachment investigated.",
+        "category": "PLUMBING",
+        "severity": "URGENT",
+        "createdAt": "2026-11-30T01:39:42.793",
+        "emergency": false,
+        "nextAction": "Assign an approved vendor",
+        "description": "My shower head just came off and fell on the floor. There's water on the floor but it stopped coming out.",
+        "needsReview": false,
+        "aiAssessment": "The case is ready for vendor assignment. Harbour Plumbing & Drain was proposed as the vendor to fix the detached showerhead. Next steps are to wait for the manager's approval.",
+        "triageSource": "VOICE_AGENT",
+        "triageReasons": [
+            "Relay's voice assistant: This is plumbing and urgent because water damage could worsen and the shower is not functional until repaired."
+        ],
+        "permissionToEnter": true
+    },
+    "note": "Exported from the local PostgreSQL right after the user's own microphone test (2026-11-29, 20:38-20:40 EST), before any test suite reset the data. No credentials or tokens are included; the provider call id is withheld.",
+    "events": [
+        {
+            "at": "2026-11-30T01:39:42.793",
+            "to": "NEW",
+            "from": null,
+            "role": "RESIDENT",
+            "type": "REPORTED",
+            "actor": "Priya Nair",
+            "message": "Priya Nair reported: \"My shower head just came off and fell on the floor. There's water on the floor but it stopped coming out.\" (voice assistant).",
+            "audience": "EVERYONE"
+        },
+        {
+            "at": "2026-11-30T01:39:42.793",
+            "to": "TRIAGED",
+            "from": "NEW",
+            "role": "SYSTEM",
+            "type": "TRIAGE",
+            "actor": "Relay",
+            "message": "Triaged as plumbing, urgent. Relay's voice assistant: This is plumbing and urgent because water damage could worsen and the shower is not functional until repaired.",
+            "audience": "EVERYONE"
+        },
+        {
+            "at": "2026-11-30T01:39:42.793",
+            "to": "AWAITING_ASSIGNMENT",
+            "from": "TRIAGED",
+            "role": "SYSTEM",
+            "type": "ROUTE",
+            "actor": "Relay",
+            "message": "Ready for a vendor to be assigned.",
+            "audience": "EVERYONE"
+        },
+        {
+            "at": "2026-11-30T01:39:42.793",
+            "to": null,
+            "from": null,
+            "role": "SYSTEM",
+            "type": "MANAGERS_NOTIFIED",
+            "actor": "Relay",
+            "message": "1 manager notified in Relay.",
+            "audience": "MANAGEMENT"
+        },
+        {
+            "at": "2026-11-30T01:40:35.341",
+            "to": null,
+            "from": null,
+            "role": "AGENT",
+            "type": "AI_PROPOSAL",
+            "actor": "Relay AI",
+            "message": "Relay AI suggests escalating: There is no danger to people or the building here. The triage already identified this as a plumbing issue and it is urgent.",
+            "audience": "MANAGEMENT"
+        },
+        {
+            "at": "2026-11-30T01:40:52.183",
+            "to": null,
+            "from": null,
+            "role": "AGENT",
+            "type": "AI_PROPOSAL",
+            "actor": "Relay AI",
+            "message": "Relay AI suggests offering the job to Harbour Plumbing & Drain: The case is urgent and requires a plumber to fix the detached showerhead.",
+            "audience": "MANAGEMENT"
+        },
+        {
+            "at": "2026-11-30T01:42:56.962",
+            "to": null,
+            "from": null,
+            "role": "MANAGER",
+            "type": "AI_PROPOSAL_REJECTED",
+            "actor": "Morgan Reyes",
+            "message": "Morgan Reyes rejected Relay AI's suggestion.",
+            "audience": "MANAGEMENT"
+        },
+        {
+            "at": "2026-11-30T01:43:00.897",
+            "to": "AWAITING_VENDOR",
+            "from": "AWAITING_ASSIGNMENT",
+            "role": "MANAGER",
+            "type": "ASSIGN_VENDOR",
+            "actor": "Morgan Reyes",
+            "message": "Offered to Harbour Plumbing & Drain. They have until Mon, Nov 30, 8:43 p.m. to respond.",
+            "audience": "EVERYONE"
+        },
+        {
+            "at": "2026-11-30T01:43:12.736",
+            "to": "AWAITING_ASSIGNMENT",
+            "from": "AWAITING_VENDOR",
+            "role": "MANAGER",
+            "type": "WITHDRAW_OFFER",
+            "actor": "Morgan Reyes",
+            "message": "Offer to Harbour Plumbing & Drain withdrawn: Withdrawn by the manager",
+            "audience": "EVERYONE"
+        }
+    ],
+    "agentRuns": [
+        {
+            "kind": "COORDINATOR",
+            "error": null,
+            "model": "qwen2.5:3b",
+            "steps": [
+                {
+                    "ok": true,
+                    "args": {
+                    },
+                    "tool": "get_case"
+                },
+                {
+                    "ok": true,
+                    "args": {
+                        "reason": "There is no danger to people or the building here. The triage already identified this as a plumbing issue and it is urgent."
+                    },
+                    "tool": "recommend_escalation"
+                },
+                {
+                    "ok": false,
+                    "args": {
+                        "vendor": "V1",
+                        "rationale": "The case is urgent and requires a plumber to fix the detached showerhead."
+                    },
+                    "tool": "propose_vendor"
+                },
+                {
+                    "ok": true,
+                    "args": {
+                    },
+                    "tool": "list_vendors"
+                },
+                {
+                    "ok": true,
+                    "args": {
+                        "vendor": "V1",
+                        "rationale": "The case is urgent and requires a plumber to fix the detached showerhead."
+                    },
+                    "tool": "propose_vendor"
+                },
+                {
+                    "ok": true,
+                    "args": {
+                        "assessment": "The case is ready for vendor assignment. Harbour Plumbing & Drain was proposed as the vendor to fix the detached showerhead. Next steps are to wait for the manager's approval."
+                    },
+                    "tool": "record_assessment"
+                }
+            ],
+            "status": "SUCCEEDED",
+            "trigger": "READY_FOR_VENDOR",
+            "finalText": null,
+            "durationMs": 74699
+        }
+    ],
+    "proposals": [
+        {
+            "at": "2026-11-30T01:40:35.341",
+            "kind": "ESCALATE",
+            "status": "REJECTED",
+            "payload": {
+                "reason": "There is no danger to people or the building here. The triage already identified this as a plumbing issue and it is urgent."
+            },
+            "rationale": "There is no danger to people or the building here. The triage already identified this as a plumbing issue and it is urgent.",
+            "policyNote": "Relay's safety rules found no hazard in the resident's report, so a manager decides whether to escalate."
+        },
+        {
+            "at": "2026-11-30T01:40:52.183",
+            "kind": "ASSIGN_VENDOR",
+            "status": "EXECUTED",
+            "payload": {
+                "vendorId": "21572e68-b510-4ced-b793-a189edc192e6",
+                "vendorName": "Harbour Plumbing & Drain"
+            },
+            "rationale": "The case is urgent and requires a plumber to fix the detached showerhead.",
+            "policyNote": "Autopilot is off at this property, so a manager approves every offer."
+        }
+    ],
+    "conversation": {
+        "status": "SUBMITTED",
+        "channel": "VOICE",
+        "messages": [
+            {
+                "at": "2026-11-30T01:38:33.057Z",
+                "role": "relay",
+                "text": "Hi Priya, I'm Relay, an AI assistant for Maple Court Apartments. What's going on?"
+            },
+            {
+                "at": "2026-11-30T01:38:49.792Z",
+                "role": "resident",
+                "text": "Hi, Relay. So basically my washroom shower just came off."
+            },
+            {
+                "at": "2026-11-30T01:38:50.020Z",
+                "role": "relay",
+                "text": "Oh no, that sounds like a plumbing issue. Can you tell me a bit more—when you say the shower came off, do you mean the showerhead detached, or is something else broken?"
+            },
+            {
+                "at": "2026-11-30T01:39:09.065Z",
+                "role": "resident",
+                "text": "The shower head detached, and yeah, it's on the floor. And there's also, like, water on the floor as well."
+            },
+            {
+                "at": "2026-11-30T01:39:09.103Z",
+                "role": "relay",
+                "text": "Got it. Is the water still coming out now, or did it stop when the showerhead fell?"
+            },
+            {
+                "at": "2026-11-30T01:39:17.891Z",
+                "role": "resident",
+                "text": "Uh, it stopped."
+            },
+            {
+                "at": "2026-11-30T01:39:18.495Z",
+                "role": "relay",
+                "text": "Good. And just to check—is there any water near any electrical outlets or anything plugged in in the bathroom?"
+            },
+            {
+                "at": "2026-11-30T01:39:26.832Z",
+                "role": "resident",
+                "text": "No, not really, man."
+            },
+            {
+                "at": "2026-11-30T01:39:27.071Z",
+                "role": "relay",
+                "text": "Okay, thanks. So just to confirm what I'm hearing: your showerhead detached and fell to the floor, there's some water on the floor now, but the water has stopped coming out. Is that right?"
+            },
+            {
+                "at": "2026-11-30T01:39:39.379Z",
+                "role": "resident",
+                "text": "True."
+            },
+            {
+                "at": "2026-11-30T01:39:42.709Z",
+                "role": "relay",
+                "text": "Perfect. I'll file this report for you now."
+            },
+            {
+                "at": "2026-11-30T01:39:43.666Z",
+                "role": "relay",
+                "text": "Great! Your report is saved as RLY-one four eight five. The property manager has been notified and Relay is lining up a vendor. You can follow progress on the page. Is there anything else I can help with?"
+            },
+            {
+                "at": "2026-11-30T01:39:59.936Z",
+                "role": "resident",
+                "text": "No, not really, man. Thanks a lot. Appreciate it."
+            },
+            {
+                "at": "2026-11-30T01:40:00.053Z",
+                "role": "relay",
+                "text": "You're welcome, Priya! Take care, and we'll get that sorted for you."
+            },
+            {
+                "at": "2026-11-30T01:40:10.896Z",
+                "role": "relay",
+                "text": "Are you still there, Priya?"
+            }
+        ],
+        "createdAt": "2026-11-30T01:38:32.956",
+        "updatedAt": "2026-11-30T01:40:10.898",
+        "reviewSince": null,
+        "linkedToCase": true,
+        "pendingSince": null,
+        "hasProviderCallId": true
+    }
+}

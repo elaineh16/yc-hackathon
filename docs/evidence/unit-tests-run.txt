@@ -1,0 +1,84 @@
+# unit tests, 2026-11-30 00:58:29 EST
+$ npx tsx --test tests/unit/*.test.ts
+▶ the coordinator's reason for suggesting an escalation
+  ✔ the reason qwen2.5:3b gave on RLY-1485 (a detached showerhead) is refused: it says there is no danger (1.752538ms)
+  ✔ other ways of saying it is not dangerous are refused (0.461304ms)
+  ✔ a reason that names no danger at all is refused (urgent is not dangerous) (6.81072ms)
+  ✔ a reason that names a danger stands, so the manager still sees it (0.139915ms)
+✔ the coordinator's reason for suggesting an escalation (10.839508ms)
+✔ a call the provider refused cost nothing; one with no answer or a server error may have been charged (0.782332ms)
+✔ only a charge report Relay understands is taken at its word; anything else leaves the cost unknown (0.207353ms)
+✔ a coordinator review ends before its job can expire, and only a run past that is treated as cut off (0.720756ms)
+▶ staff-only building notes
+  ✔ a marked line is hidden, the rest of its paragraph is not (1.284124ms)
+  ✔ markers written as bullets, quotes, numbered items or in bold are recognised (0.367561ms)
+  ✔ continuation lines of a staff block stay hidden until the next blank line (0.175547ms)
+  ✔ a staff-only heading hides its whole section, up to the next heading (0.131538ms)
+  ✔ ordinary notes are untouched (0.109894ms)
+✔ staff-only building notes (3.695187ms)
+▶ the reply guard
+  ✔ a secret is withheld however it is written (0.689465ms)
+  ✔ anything that reads as a code is withheld even when it is not a known secret (0.178808ms)
+  ✔ ordinary numbers are left alone (0.162251ms)
+✔ the reply guard (1.212378ms)
+▶ state machine
+  ✔ every status except the closed ones has an owner and a next action (0.754378ms)
+  ✔ the main path is reachable in order (0.18152ms)
+  ✔ a contractor can complete work but never resolve a case (0.368646ms)
+  ✔ the AI coordinator's powers are limited (0.638051ms)
+  ✔ work cannot be scheduled while an approval is pending, and closed cases stay closed (0.212033ms)
+  ✔ two-target actions require an explicit target from the allowed set (0.133589ms)
+✔ state machine (3.533433ms)
+▶ triage safety rules
+  ✔ hazards in the resident's words escalate (15.625183ms)
+  ✔ a chirping smoke detector is not a fire; a sounding alarm is (0.276213ms)
+  ✔ negated mentions are not hazards (1.138616ms)
+  ✔ a yes to a safety question escalates; an unsure answer goes to a person (0.884981ms)
+  ✔ categories from wording, and unknown problems go to a person (3.699422ms)
+  ✔ V1.1 categories from wording (1.622278ms)
+  ✔ a person smoking next door is not a fire; a smoking outlet is (0.972167ms)
+  ✔ a chirping CO detector needs a battery; a sounding CO alarm is an emergency (0.365985ms)
+  ✔ water reaching electrics escalates; water kept away from them does not (3.149791ms)
+  ✔ a resident's 'something else' is kept and goes to a person, with what the wording suggests (0.229787ms)
+  ✔ lockouts and elevators (1.088824ms)
+  ✔ sounds of violence escalate with advice to call 911 (0.287687ms)
+  ✔ no heat with someone at risk is an emergency (0.179756ms)
+  ✔ hazards in everyday wording escalate (2.792508ms)
+  ✔ alarming words that are not emergencies do not escalate (1.228421ms)
+✔ triage safety rules (35.206857ms)
+▶ intake validation
+  ✔ keeps only the category's answers, in canonical types (0.70031ms)
+  ✔ reports missing and invalid answers (1.420922ms)
+  ✔ text answers of 'none' are treated as no answer (0.183248ms)
+✔ intake validation (2.44963ms)
+▶ spending and scheduling rules
+  ✔ fixed estimates at or under the threshold are approved by policy; inspection-first never is (0.279005ms)
+  ✔ overlap is half-open: back-to-back visits do not clash (0.162855ms)
+✔ spending and scheduling rules (0.550717ms)
+▶ case titles
+  ✔ an answer of 'other' never makes a title like 'Leak at the somewhere else': the resident's words name it (1.070581ms)
+✔ case titles (1.168725ms)
+▶ the safety screen reads residents' chat words with the filing rules
+  ✔ possible emergencies are caught from a chat message (12.870589ms)
+  ✔ ordinary problems, and hazards the resident rules out, are not (0.336797ms)
+  ✔ only the resident's own lines are screened and forwarded, never Relay's (0.223144ms)
+✔ the safety screen reads residents' chat words with the filing rules (14.33558ms)
+▶ an unfinished conversation goes to a person once it is idle
+  ✔ after the idle time, with something the resident said (0.211758ms)
+  ✔ not when filed, already in review, waiting for a reply, or empty (0.133002ms)
+  ✔ a voice call counts as cut off after minutes of silence, a chat only after the half hour (0.210035ms)
+✔ an unfinished conversation goes to a person once it is idle (0.879705ms)
+▶ a chat going in circles goes to a person
+  ✔ a reply that repeats an earlier one, near enough word for word (0.354929ms)
+  ✔ is caught on the turn Relay repeats itself (0.190121ms)
+  ✔ the greeting is not a reply to the resident (0.155406ms)
+  ✔ or once the resident has sent enough messages with nothing filed (0.173921ms)
+✔ a chat going in circles goes to a person (1.126067ms)
+ℹ tests 52
+ℹ suites 11
+ℹ pass 52
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 320.151164

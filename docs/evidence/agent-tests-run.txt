@@ -1,0 +1,22 @@
+# Agents on the real model (qwen2.5:3b via Ollama, CPU), 2026-11-29 23:31:16 EST
+$ npx tsx --test --test-concurrency=1 tests/api/agent.test.ts
+▶ intake agent
+  ✔ converses in natural language, then files the case only through the server (108367.617375ms)
+  ℹ relay: The kitchen sink is leaking and dripping slowly. Is this happening right now?
+  ℹ relay: Got it. Is anyone inside your unit right now?
+  ℹ relay: Your report is saved as RLY-1499. The property manager has been notified and Relay is lining up a vendor. You can follow progress on this page.
+  ℹ filed RLY-1499: Kitchen Sink Leaking (URGENT); facts: Where is the problem?=kitchen sink; Leaking now=Yes
+✔ intake agent (108620.512949ms)
+▶ coordinator
+  ✔ wakes on the new case, reads it through tools, and every proposal passes policy (65544.471073ms)
+  ℹ run SUCCEEDED after READY_FOR_VENDOR in 68 s: Read the case | recommend_escalation: Not saved: your reason does not name a danger to people or the building. Escalation is only for a danger to people or the building right now. If the case is urg | propose_vendor: "V1" is not a ref from list_vendors. Call list_vendors and use one of its refs (V1, V2...). | Listed 2 eligible vendors | Proposal saved. A manager will approve or reject offering the job to Harbour Plumbing & Drain. | Recorded an assessment
+  ℹ assessment: The kitchen sink is leaking and needs immediate attention. I proposed Harbour Plumbing & Drain as the vendor. They will be contacted for approval.
+✔ coordinator (65544.891551ms)
+ℹ tests 2
+ℹ suites 2
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 174372.920922
