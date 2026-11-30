@@ -71,13 +71,13 @@ vendor was approved everywhere. Managers can remove that approval per property.
 | `getAiStatus` showed the model server address to every role | **Fixed.** The reason is generic and the address goes only to the server log |
 | SMTP with a password could be sent in the clear if STARTTLS was stripped | **Fixed.** `requireTLS` is set whenever SMTP credentials are used without implicit TLS |
 | Fiber error text was stored and shown verbatim | **Fixed.** Keys (`sk_live_…`, `sk_test_…`), bearer tokens and long token-like strings are removed first |
-| The daily Fiber credit check was not atomic | **Fixed for one process.** The checks, the search and the charge record run one at a time in a process. Several processes could overshoot by one search each |
+| The daily Fiber credit check was not atomic | **Fixed (V1.2).** Every paid call is reserved before it is made, under a database lock that every server process takes. Spend is counted on the day of the call, and a failed call that may have been charged keeps counting ([03](engineering/03-workflow-correctness.md)) |
 | An approval threshold up to $100,000 with autopilot approves money with no person | **Capped at $5,000.** Changes to autopilot, the threshold and auto-discovery are logged with who changed them (server log, not yet an audit table) |
 | AI offers were recorded as made by the first manager, or by the resident if there was none | The event is Relay AI's. The responsible person on the offer is the property's manager, never the resident, and a property with no manager gets no AI offers |
-| Reminder dedupe keys are per case, not per verification round | **Not fixed.** In a second round of verification after a reopen, reminders already sent in round one are not repeated |
+| Reminder dedupe keys are per case, not per verification round | **Fixed (V1.2).** Keys carry their round, so a second round of verification or approval gets its own reminders, and the history records only reminders that were sent ([03](engineering/03-workflow-correctness.md)) |
 | Notification email addresses are not verified | **Not fixed.** Addresses are entered by the person themselves. No confirmation email yet |
 | Discoveries waiting for a manager never expire | **Not fixed.** Results are cached for 14 days, and a manager can force a new search |
-| The clash check for visits to the same unit is not serialised | **Not fixed.** Two vendors' times for one unit could both be confirmed if chosen at the same instant |
+| The clash check for visits to the same unit is not serialised | **Fixed (V1.2).** A confirmation locks the unit as well as the vendor. Before the fix, 6 of 6 simultaneous picks double-booked one home ([03](engineering/03-workflow-correctness.md)) |
 
 ## Checked and sound
 

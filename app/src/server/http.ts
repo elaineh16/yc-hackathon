@@ -107,6 +107,28 @@ export const testHook = async (req: Request, res: Response, _ctx: unknown) => {
       // Runs a queued discovery now (the job would run it too; the claim makes the second one a no-op).
       if (typeof body.discoveryId !== "string") return res.status(400).json({ message: "discoveryId is required" });
       return res.json({ ok: true, result: await runDiscovery(body.discoveryId) });
+    case "intakeRuns": {
+      // The intake agent's runs for one conversation, as production stored them: every tool call with its arguments
+      // and real result, how long the turn took and how it ended. For the production-path benchmark (tests/eval).
+      if (typeof body.conversationId !== "string") return res.status(400).json({ message: "conversationId is required" });
+      const runs = await prisma.agentRun.findMany({
+        where: { conversationId: body.conversationId, kind: "INTAKE" },
+        orderBy: { createdAt: "asc" },
+        select: { status: true, model: true, trigger: true, steps: true, finalText: true, error: true, durationMs: true, createdAt: true, finishedAt: true },
+      });
+      return res.json({ ok: true, runs });
+    }
+    case "discoveryAge": {
+      // Moves when a fixture search was requested `hours` into the past, as if it had been asked for yesterday and
+      // approved today. Fixture searches only: a real search's record is never changed.
+      if (typeof body.discoveryId !== "string") return res.status(400).json({ message: "discoveryId is required" });
+      const hours = Number(body.hours ?? 0);
+      if (!(hours > 0 && hours <= 14 * 24)) return res.status(400).json({ message: "hours must be between 0 and 336" });
+      const d = await prisma.vendorDiscovery.findUnique({ where: { id: body.discoveryId } });
+      if (!d || d.mode !== "fixture") return res.status(404).json({ message: "No fixture search with that id." });
+      await prisma.vendorDiscovery.update({ where: { id: d.id }, data: { createdAt: new Date(d.createdAt.getTime() - hours * 3600_000) } });
+      return res.json({ ok: true });
+    }
     case "deliver":
       // { now: true } skips the retry backoff, so a test can walk through the attempts without waiting.
       if (body.now === true) await prisma.notification.updateMany({ where: { channel: "EMAIL", status: "PENDING" }, data: { nextAttemptAt: null } });

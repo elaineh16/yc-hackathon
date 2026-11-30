@@ -50,13 +50,21 @@ Nothing in Relay reports an email as delivered to a person.
 | G | Relay cannot proceed: the model is offline, no approved vendor and discovery off or failed, a search not run | managers | in-app (+ email) | once per trigger |
 | H | A chat report the assistant did not finish: it could not reply, every attempt failed, or the resident stopped for 30 minutes with nothing filed (a possible emergency is filed at once instead, as a case) | the property's managers, with the resident's words; the resident, when a manager files it | in-app + email | once per review. Filing or closing it acknowledges every manager's alert. A new message after a close starts a new review |
 
-Approval reminders are daily, at most three. Each reminder's dedupe key is unique to that reminder, so the sweep can
-run every minute, twice, or on two servers, and nothing repeats or loops.
+Approval reminders are daily, at most three per estimate.
 
-**Known gap:** three keys are per case, not per round of the case: verification reminders (`verify-reminder:n`), the
-verification-overdue notice and approval reminders (`approval-reminder:day`). After "not fixed" and a second repair, or a
-second approval, those reminders are skipped while the history still records "Reminder n of m sent". See
-[V12_BASELINE.md](engineering/V12_BASELINE.md#4-backend-failure-classes); it is improvement 4 there.
+**Dedupe keys and rounds.** Each reminder's dedupe key is unique to that reminder, so the sweep can run every minute,
+twice, or on two servers, and nothing repeats or loops.
+
+- **Rounds:** an event that can happen again on the same case carries its round in its key. The round is the time the
+  case entered that state, for example `verify-reminder:<verification requested>:<n>` and
+  `approval-reminder:<entered approval>:<day>`. So after "not fixed" and a second repair, or a rejected estimate and a
+  new one, the second round gets its own reminders. The same applies to the overdue notice and to "Resolved" or
+  "Closed" after a reopen.
+- **What `notify` returns:** how many people it notified. A repeated key notifies nobody and writes nothing.
+- **Honest history:** the case history and the sweep's counts record a reminder only when one was written.
+
+Tested over two rounds in `followups.test.ts` ("reopen cycles"); see
+[engineering/03-workflow-correctness.md](engineering/03-workflow-correctness.md).
 
 **Acknowledgement.** Acting on a case (accepting the offer, choosing a time, deciding an approval) acknowledges the
 actor's open notifications for it. "Got it" in the notification menu acknowledges one explicitly. Overdue

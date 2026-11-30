@@ -113,6 +113,11 @@ function DiscoveryStatus() {
             <dd className="mt-0.5 font-mono">
               {s.spentToday} / {s.dailyCreditBudget}
             </dd>
+            {s.unconfirmedToday > 0 && (
+              <dd className="mt-0.5 text-xs text-warn" title="Searches that failed in a way that may still have been charged, or are still running. They count against today's budget until Fiber's balance shows otherwise.">
+                + {s.unconfirmedToday} possibly charged
+              </dd>
+            )}
           </div>
           <div>
             <dt className="eyebrow">Reserve kept</dt>

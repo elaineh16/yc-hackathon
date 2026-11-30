@@ -134,10 +134,5 @@ async function googleCall(fn: () => Promise<unknown>): Promise<{ data?: unknown;
   }
 }
 
-/** Credits a response says were charged, from its chargeInfo (0 for free or refunded calls). */
-export function creditsCharged(chargeInfo: unknown): number {
-  const c = (chargeInfo ?? {}) as { method?: string; creditsCharged?: number; creditsRefunded?: number };
-  if (c.method === "charged-now" || c.method === "charged-for-async-process") return Number(c.creditsCharged) || 0;
-  if (c.method === "credits-refunded") return -(Number(c.creditsRefunded) || 0);
-  return 0;
-}
+// What a call cost, from what it answered (pure, unit-tested on its own).
+export { chargeReported, creditsCharged, failedCallMayHaveCharged } from "./fiberCost";

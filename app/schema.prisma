@@ -225,11 +225,47 @@ model VendorDiscovery {
   // Places that were returned but not kept, each with the reason (not a business, wrong trade, lower ranked...).
   filtered       Json?
   candidates     VendorCandidate[]
+  // Every call to the provider that could spend credits, with what it cost (see FiberCharge).
+  charges        FiberCharge[]
 
   @@index([propertyId, trade, createdAt])
   @@index([status, updatedAt])
   @@index([cacheKey, status])
   @@index([caseId])
+}
+
+// One row per call to Fiber AI that can spend credits. It is written before the call, at the estimate, under a
+// database lock that every server process shares, and settled after the call with what the provider reported. The
+// daily budget and the reserve are checked against these rows. So a search counts on the day it ran, not the day it
+// was requested; two processes cannot both pass the budget; and a failed call that may still have been charged keeps
+// counting.
+model FiberCharge {
+  id          String            @id @default(uuid())
+  // When the call was made: the day it counts towards.
+  createdAt   DateTime          @default(now())
+  discoveryId String
+  discovery   VendorDiscovery   @relation(fields: [discoveryId], references: [id], onDelete: Cascade)
+  // The server's Fiber mode for the call (live | sandbox | fixture). A budget counts only calls in its own mode.
+  mode        String
+  credits     Float
+  status      FiberChargeStatus @default(RESERVED)
+  settledAt   DateTime?
+  note        String?
+
+  @@index([mode, createdAt])
+  @@index([status, createdAt])
+}
+
+enum FiberChargeStatus {
+  // The call is in flight. Counts at the estimate.
+  RESERVED
+  // The provider reported the charge. Counts at that amount.
+  CHARGED
+  // The call failed in a way that may still have been charged (no answer, a server error), or the server stopped
+  // during it. Counts at the estimate: Relay cannot tell, so it assumes the worst.
+  UNKNOWN
+  // The provider refused the call before doing any work (an error such as 402 or 429). Counts nothing.
+  RELEASED
 }
 
 enum CandidateStatus {

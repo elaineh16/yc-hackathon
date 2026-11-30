@@ -71,8 +71,15 @@ const PLACES: Record<string, Place[]> = {
   ],
 };
 
-export type FixtureScenario = "normal" | "empty" | "down" | "exhausted" | "exhausted_mid" | "rate_limited" | "server_error" | "invalid_key" | "slow";
-export const FIXTURE_SCENARIOS: readonly FixtureScenario[] = ["normal", "empty", "down", "exhausted", "exhausted_mid", "rate_limited", "server_error", "invalid_key", "slow"];
+export type FixtureScenario = "normal" | "empty" | "down" | "exhausted" | "exhausted_mid" | "rate_limited" | "server_error" | "invalid_key" | "slow" | "charged" | "charged_error";
+export const FIXTURE_SCENARIOS: readonly FixtureScenario[] = ["normal", "empty", "down", "exhausted", "exhausted_mid", "rate_limited", "server_error", "invalid_key", "slow", "charged", "charged_error"];
+/**
+ * "charged" answers like "normal" but reports a (simulated) charge, and "charged_error" fails with a 503 as a billed
+ * call would. In both, Relay prices the search as it would a live one, so the budget and the charge ledger can be
+ * tested without a real key. The credits are simulated: no call is made to Fiber AI.
+ */
+export const FIXTURE_CREDITS_PER_SEARCH = 2;
+export const fixtureBills = () => fixtureScenario() === "charged" || fixtureScenario() === "charged_error";
 
 let scenario: FixtureScenario | null = null;
 export const setFixtureScenario = (s: FixtureScenario | null) => {
@@ -100,7 +107,7 @@ export async function fixtureFetch(input: Request | string | URL): Promise<Respo
   }
   if (path !== "/v1/google-maps/search") return json(404, { statusCode: 404, error: "Not Found", message: "Unknown fixture path." });
   if (s === "rate_limited") return json(429, { statusCode: 429, error: "Too Many Requests", message: "Rate limit exceeded. Please try again later." }, { "Retry-After": "30" });
-  if (s === "server_error") return json(503, { statusCode: 503, error: "Service Unavailable", message: "The service is temporarily unavailable." });
+  if (s === "server_error" || s === "charged_error") return json(503, { statusCode: 503, error: "Service Unavailable", message: "The service is temporarily unavailable." });
   if (s === "exhausted" || s === "exhausted_mid") {
     return json(402, {
       statusCode: 402,
@@ -114,5 +121,6 @@ export async function fixtureFetch(input: Request | string | URL): Promise<Respo
   const q = String(body.query ?? "").toLowerCase();
   const key = Object.keys(PLACES).find((k) => q.includes(k));
   const places = s === "empty" || !key ? [] : PLACES[key];
-  return json(200, { output: { places, nextPageToken: null }, chargeInfo: FREE, warnings: null, advice: null });
+  const chargeInfo = s === "charged" ? { method: "charged-now", creditsCharged: FIXTURE_CREDITS_PER_SEARCH, message: "Fixture response: a simulated charge. No call was made to Fiber AI and no credits were used." } : FREE;
+  return json(200, { output: { places, nextPageToken: null }, chargeInfo, warnings: null, advice: null });
 }

@@ -19,7 +19,8 @@ import { assertCaseAccess, managedPropertyIds } from "../access";
 import { type ActorCtx, addEvent, CASE_INCLUDE, faults, flagForCoordinator, isUuid, type LoadedCase, managerIds, notify, SYSTEM, type Tx, withCase } from "../cases/engine";
 import { mark } from "../tracing";
 import { casesWaitingFor, coverage } from "./directory";
-import { candidateSourceFilter, creditsCharged, discoveryModeFilter, type FiberPlace, fiberConfig, fiberCredits, fiberSearchPlaces } from "./fiber";
+import { candidateSourceFilter, chargeReported, creditsCharged, discoveryModeFilter, failedCallMayHaveCharged, type FiberPlace, fiberConfig, fiberCredits, fiberSearchPlaces } from "./fiber";
+import { fixtureBills } from "./fixtures";
 
 const ACTIVE = ["AWAITING_MANAGER", "QUEUED", "RUNNING"] as const;
 
@@ -200,7 +201,7 @@ export async function ensureDiscoveryTx(tx: Tx, c: LoadedCase, actor: ActorCtx, 
     }
     throw e;
   }
-  const cost = cfg.mode === "fixture" ? "a fixture response, no credits" : `about ${cfg.creditsPerSearch} Fiber AI credits`;
+  const cost = cfg.mode === "fixture" ? (fixtureBills() ? `a fixture response, ${cfg.creditsPerSearch} simulated credits` : "a fixture response, no credits") : `about ${cfg.creditsPerSearch} Fiber AI credits`;
   await addEvent(tx, c.id, actor.kind === "MANAGER" ? actor : SYSTEM, {
     type: status === "QUEUED" ? "DISCOVERY_STARTED" : "DISCOVERY_PROPOSED",
     audience: "MANAGEMENT",
@@ -385,19 +386,72 @@ export async function onboardCandidate(actor: ActorCtx, input: { candidateId: st
 
 const retryDelaySeconds = (attempt: number) => (Number(process.env.FIBER_RETRY_SECONDS) || 60) * attempt;
 
-// One paid search at a time in this server process (see runDiscovery). With several processes, each has its own
-// queue, so the daily budget could be overshot by one search per extra process.
-let searchQueue: Promise<unknown> = Promise.resolve();
-function oneAtATime<T>(fn: () => Promise<T>): Promise<T> {
-  const run = searchQueue.then(fn, fn);
-  searchQueue = run.catch(() => undefined);
-  return run;
-}
 const startOfUtcDay = () => {
   const d = new Date();
   d.setUTCHours(0, 0, 0, 0);
   return d;
 };
+
+// ───────────────────────── what searches cost (FiberCharge) ─────────────────────────
+//
+// Every call that can spend credits is reserved before it is made and settled after it. The decision to make a call
+// and its reservation happen under one database lock, which every server process takes, so two processes can never
+// both fit into the last of the budget. The lock is held for that decision only, never during the call.
+
+// The key of the advisory lock (any constant: only this code takes it).
+const BUDGET_LOCK = 7_310_242;
+// A reservation this old belongs to a call the server never finished (it stopped mid-call). It may have been
+// charged, so it becomes UNKNOWN and keeps counting.
+const STALE_RESERVATION_MS = 10 * 60_000;
+/** What counts towards a day's spend: every call except one the provider refused. */
+const COUNTED = ["RESERVED", "CHARGED", "UNKNOWN"] as const;
+
+/** What one more search would cost, in credits. A fixture prices it only in its billing scenarios. */
+const searchEstimate = () => {
+  const cfg = fiberConfig();
+  return cfg.mode === "live" || (cfg.mode === "fixture" && fixtureBills()) ? cfg.creditsPerSearch : 0;
+};
+
+async function spend(db: Pick<Tx, "fiberCharge">, mode: string, where: Prisma.FiberChargeWhereInput) {
+  return (await db.fiberCharge.aggregate({ _sum: { credits: true }, where: { mode, ...where } }))._sum.credits ?? 0;
+}
+
+type Reservation = { chargeId: string } | { skip: { code: string; message: string } };
+
+/** Under the shared lock: does one more search fit the balance, the reserve and today's budget? If so, reserve it. */
+async function reserveCall(discoveryId: string, available: number, estimate: number): Promise<Reservation> {
+  const cfg = fiberConfig();
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BUDGET_LOCK}::bigint)`;
+    const now = new Date();
+    await tx.fiberCharge.updateMany({
+      where: { status: "RESERVED", createdAt: { lt: new Date(now.getTime() - STALE_RESERVATION_MS) } },
+      data: { status: "UNKNOWN", settledAt: now, note: "The server stopped during this call, so whether it was charged is not known." },
+    });
+    // A search counts on the day it was made, whenever it was requested.
+    const today = await spend(tx, cfg.mode, { status: { in: [...COUNTED] }, createdAt: { gte: startOfUtcDay() } });
+    // Calls still in flight are not in the balance Fiber reported yet.
+    const inFlight = await spend(tx, cfg.mode, { status: "RESERVED" });
+    let skip: { code: string; message: string } | null = null;
+    if (available <= 0) skip = { code: "credits_exhausted", message: "The Fiber AI account has no credits left. No search was made." };
+    else if (estimate > 0 && available - inFlight - estimate < cfg.minBalance) skip = { code: "budget", message: `The Fiber AI balance is ${available} credits${inFlight ? ` (${inFlight} more reserved by searches in progress)` : ""} and Relay keeps at least ${cfg.minBalance} in reserve, so it did not search.` };
+    else if (estimate > 0 && today + estimate > cfg.dailyCreditBudget) skip = { code: "daily_budget", message: `Today's discovery budget (${cfg.dailyCreditBudget} credits) is used up (${today} spent or reserved). No search was made.` };
+    if (skip) return { skip };
+    const row = await tx.fiberCharge.create({ data: { discoveryId, mode: cfg.mode, credits: estimate } });
+    return { chargeId: row.id };
+  });
+}
+
+/**
+ * Records what a call cost. A refusal (a 4xx: the provider did no work) costs nothing. A call with no answer or a server
+ * error may still have been charged, so it keeps counting at the estimate.
+ */
+function settleCall(db: Pick<Tx, "fiberCharge">, chargeId: string, outcome: { charged: number } | { refused: string } | { unknown: string }) {
+  const at = new Date();
+  if ("charged" in outcome) return db.fiberCharge.update({ where: { id: chargeId }, data: { status: "CHARGED", credits: outcome.charged, settledAt: at } });
+  if ("refused" in outcome) return db.fiberCharge.update({ where: { id: chargeId }, data: { status: "RELEASED", credits: 0, settledAt: at, note: `Refused by the provider before any work: ${outcome.refused}.` } });
+  return db.fiberCharge.update({ where: { id: chargeId }, data: { status: "UNKNOWN", settledAt: at, note: `${outcome.unknown} It may have been charged, so it counts at the estimate.` } });
+}
 
 /** pg-boss entry point. */
 export const vendorDiscoveryJobFn = async (args: { discoveryId: string }, _ctx: unknown) => runDiscovery(String(args?.discoveryId ?? ""));
@@ -439,49 +493,47 @@ export async function runDiscovery(discoveryId: string): Promise<{ status: strin
       await tellManagers(d, "skipped", "Vendor discovery is not configured. Add a vendor in Settings.");
       return { status: "skipped" };
     }
-    // Cost controls before any call that can spend credits. The checks, the search and recording its charge run one at
-    // a time in this process, so two discoveries can never both pass the budget before either has recorded its cost.
-    const searched = await oneAtATime(async (): Promise<{ status: string } | { places: FiberPlace[] }> => {
-      const credits = await fiberCredits();
-      if (!credits.ok) {
-        return failOrRetry(d, credits, "checking the credit balance");
-      }
-      const spentToday = cfg.mode === "fixture" ? 0 : ((await prisma.vendorDiscovery.aggregate({ _sum: { creditsCharged: true }, where: { mode: { in: ["live", "sandbox"] }, createdAt: { gte: startOfUtcDay() } } }))._sum.creditsCharged ?? 0);
-      const estimate = cfg.mode === "sandbox" || cfg.mode === "fixture" ? 0 : cfg.creditsPerSearch;
-      let skip: { code: string; message: string } | null = null;
-      if (credits.available <= 0) skip = { code: "credits_exhausted", message: "The Fiber AI account has no credits left. No search was made." };
-      else if (estimate > 0 && credits.available - estimate < cfg.minBalance) skip = { code: "budget", message: `The Fiber AI balance is ${credits.available} credits and Relay keeps at least ${cfg.minBalance} in reserve, so it did not search.` };
-      else if (estimate > 0 && spentToday + estimate > cfg.dailyCreditBudget) skip = { code: "daily_budget", message: `Today's discovery budget (${cfg.dailyCreditBudget} credits) is used up (${spentToday} spent). No search was made.` };
-      if (skip) {
-        await finish({ status: "SKIPPED", errorCode: skip.code, errorMessage: skip.message, creditsBefore: credits.available });
-        await tellManagers(d, "skipped", `${skip.message} Add a vendor you trust, or search again later.`);
-        return { status: "skipped" };
-      }
-      const res = await fiberSearchPlaces(d.query, d.location);
-      if (!res.ok) return failOrRetry(d, res, "searching", credits.available);
-      // Save what came back at once, with the charge, before any processing: a crash after this resumes without paying again.
-      const places = res.places.map(({ placeId, name, url, rating, reviewCount, phoneNumber, websiteUrl, address, categories, openingHours, coordinates }) => ({ placeId, name, url, rating, reviewCount, phoneNumber, websiteUrl, address, categories, openingHours, coordinates }));
-      await prisma.vendorDiscovery.update({
+    // Cost controls before any call that can spend credits: the balance (a free call), then, under the lock every
+    // process shares, the reserve and today's budget, counting the searches in flight (reserveCall).
+    const credits = await fiberCredits();
+    if (!credits.ok) return failOrRetry(d, credits, "checking the credit balance");
+    const estimate = searchEstimate();
+    const reserved = await reserveCall(d.id, credits.available, estimate);
+    if ("skip" in reserved) {
+      await finish({ status: "SKIPPED", errorCode: reserved.skip.code, errorMessage: reserved.skip.message, creditsBefore: credits.available });
+      await tellManagers(d, "skipped", `${reserved.skip.message} Add a vendor you trust, or search again later.`);
+      return { status: "skipped" };
+    }
+    const res = await fiberSearchPlaces(d.query, d.location);
+    // The balance shown in Settings was read before this call: read it again next time instead of showing a stale one.
+    balanceCache = null;
+    if (!res.ok) {
+      await settleCall(prisma, reserved.chargeId, !failedCallMayHaveCharged(res) ? { refused: `${res.code}, HTTP ${res.httpStatus}` } : { unknown: res.httpStatus === null ? `No answer (${res.code}).` : `Server error (HTTP ${res.httpStatus}).` });
+      return failOrRetry(d, res, "searching", credits.available);
+    }
+    // Save what came back at once, with its charge, before any processing: a crash after this resumes without paying
+    // again. The charge is settled in the same write, so a saved response always has its cost recorded.
+    const places = res.places.map(({ placeId, name, url, rating, reviewCount, phoneNumber, websiteUrl, address, categories, openingHours, coordinates }) => ({ placeId, name, url, rating, reviewCount, phoneNumber, websiteUrl, address, categories, openingHours, coordinates }));
+    const cost = creditsCharged(res.chargeInfo);
+    await prisma.$transaction([
+      prisma.vendorDiscovery.update({
         where: { id: d.id },
         data: {
           response: { places, nextPageToken: res.nextPageToken, httpStatus: res.httpStatus, sandbox: res.sandbox } as object,
           chargeInfo: (res.chargeInfo ?? undefined) as object | undefined,
           warnings: (res.warnings ?? undefined) as object | undefined,
           advice: (res.advice ?? undefined) as object | undefined,
-          creditsCharged: creditsCharged(res.chargeInfo),
+          creditsCharged: cost,
           creditsBefore: credits.available,
           placesReturned: places.length,
           errorCode: null,
           errorMessage: null,
         },
-      });
-      // The balance shown in Settings was read before this search: read it again next time instead of showing a stale one.
-      balanceCache = null;
-      mark("relay.discovery.searched", { discoveryId: d.id, mode: cfg.mode, places: places.length, credits: creditsCharged(res.chargeInfo) });
-      return { places: places as FiberPlace[] };
-    });
-    if (!("places" in searched)) return searched;
-    response = { places: searched.places };
+      }),
+      chargeReported(res.chargeInfo) ? settleCall(prisma, reserved.chargeId, { charged: cost }) : settleCall(prisma, reserved.chargeId, { unknown: "The provider's charge report was missing or not recognised." }),
+    ]);
+    mark("relay.discovery.searched", { discoveryId: d.id, mode: cfg.mode, places: places.length, credits: cost });
+    response = { places: places as FiberPlace[] };
   }
   // Test-only fault point: a crash after the response is saved (a resumed run uses the saved response, no new call).
   faults.hit("discovery.beforeCandidates");
@@ -682,8 +734,14 @@ export async function fiberStatus(actor: ActorCtx): Promise<FiberStatus> {
   const propertyIds = await managedPropertyIds(prisma, actor.userId!);
   if (!balanceCache || Date.now() - balanceCache.at > 5 * 60_000) balanceCache = { at: Date.now(), value: cfg.mode === "off" ? { ok: false, code: "not_configured", message: "No FIBER_API_KEY is set.", httpStatus: null, retryable: false } : await fiberCredits() };
   const b = balanceCache.value;
-  // Calls actually made today: a reused result is not a search.
-  const spent = await prisma.vendorDiscovery.aggregate({ _sum: { creditsCharged: true }, _count: true, where: { mode: { in: ["live", "sandbox"] }, reusedFromId: null, status: { in: ["SUCCEEDED", "FAILED"] }, createdAt: { gte: startOfUtcDay() } } });
+  // Today's calls in this server's mode, from the charge ledger: what the provider reported, and apart from that, calls
+  // whose cost is not known (in flight, or failed in a way that may have been charged). A reused result is no call.
+  const since = { gte: startOfUtcDay() };
+  const [charged, unconfirmed, searchesToday] = await Promise.all([
+    spend(prisma, cfg.mode, { status: "CHARGED", createdAt: since }),
+    spend(prisma, cfg.mode, { status: { in: ["RESERVED", "UNKNOWN"] }, createdAt: since }),
+    prisma.fiberCharge.count({ where: { mode: cfg.mode, status: { in: [...COUNTED] }, createdAt: since } }),
+  ]);
   const recent = await prisma.vendorDiscovery.findMany({ where: { propertyId: { in: propertyIds }, mode: discoveryModeFilter() }, orderBy: { createdAt: "desc" }, take: 8, include: { case: { select: { number: true } } } });
   return {
     mode: cfg.mode,
@@ -695,8 +753,9 @@ export async function fiberStatus(actor: ActorCtx): Promise<FiberStatus> {
     minBalance: cfg.minBalance,
     maxCandidates: cfg.maxCandidates,
     cacheDays: cfg.cacheDays,
-    spentToday: spent._sum.creditsCharged ?? 0,
-    searchesToday: spent._count,
+    spentToday: charged,
+    unconfirmedToday: unconfirmed,
+    searchesToday,
     recent: recent.map((d) => ({ ...discoveryView(d), caseRef: d.case ? caseRef(d.case.number) : null })),
   };
 }

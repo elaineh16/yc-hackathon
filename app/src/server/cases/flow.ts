@@ -193,10 +193,28 @@ export function decideSpend(actor: ActorCtx, input: { caseId: string; approve: b
     });
     await addEvent(tx, c.id, SYSTEM, { type: "SPEND_APPROVED_NOTICE", message: "The repair was approved." });
     await notify(tx, await vendorUserIds(tx, a.vendorId), c.id, `approved:${approval.id}`, { kind: "APPROVED", title: `Approved: ${c.title}`, body: `${ref(c)} is approved up to ${formatMoney(cap)}.` });
-    // If the resident already chose a time, everyone required has now agreed: confirm it.
-    const chosen = a.slots.find((s) => s.status === "ACCEPTED");
-    if (chosen) await confirmSlot(tx, c, a, chosen, SYSTEM);
-    else await notify(tx, [c.residentId], c.id, `pick:${approval.id}`, { kind: "ACTION", title: `Choose a visit time for ${c.title}`, body: open.length ? `${a.vendor.name} proposed ${open.length} time${open.length === 1 ? "" : "s"}.` : `${a.vendor.name} will propose times.` });
+    // If the resident already chose a time, everyone required has now agreed: confirm it. But not a time that has
+    // already started (the approval came too late for it), nor one another booking took meanwhile (confirmSlot
+    // checks): then the resident is told their time is gone and asked to choose again.
+    const chosen = a.slots.find((s) => s.status === "ACCEPTED") ?? null;
+    if (chosen && chosen.startAt.getTime() <= Date.now()) {
+      await tx.appointmentSlot.update({ where: { id: chosen.id }, data: { status: "UNAVAILABLE" } });
+      chosen.status = "UNAVAILABLE";
+      await addEvent(tx, c.id, SYSTEM, { type: "SLOT_UNAVAILABLE", message: `${fmtWindow(chosen.startAt, chosen.endAt)}, the time the resident chose, had already started when the estimate was approved, so it was not confirmed.`, vendorId: a.vendorId });
+    }
+    const confirmed = chosen?.status === "ACCEPTED" ? await confirmSlot(tx, c, a, chosen, SYSTEM) : false;
+    if (!confirmed) {
+      const now = Date.now();
+      const left = openSlots(a).filter((s) => s.startAt.getTime() > now);
+      await refreshOwnership(tx, c, left.length > 0);
+      const lost = chosen ? `The time you chose, ${fmtWindow(chosen.startAt, chosen.endAt)}, is no longer available. ` : "";
+      const next = left.length ? `${a.vendor.name} proposed ${left.length} ${chosen ? "other " : ""}time${left.length === 1 ? "" : "s"}: choose one, or tell us none of them work.` : `${a.vendor.name} will propose ${chosen ? "new " : ""}times.`;
+      await notify(tx, [c.residentId], c.id, `pick:${approval.id}`, { kind: "ACTION", title: `Choose a visit time for ${c.title}`, body: `${lost}${next}` });
+      // confirmSlot already asked the vendor for new times on a clash; a time that passed needs the same.
+      if (chosen && chosen.status === "UNAVAILABLE" && left.length === 0) {
+        await notify(tx, await vendorUserIds(tx, a.vendorId), c.id, `clash:${chosen.id}`, { kind: "ACTION", title: `Propose new times: ${ref(c)}`, body: "The job is approved, but the time the resident had chosen has passed." });
+      }
+    }
     return done(c);
   });
 }
@@ -274,7 +292,8 @@ export function closeUnverified(actor: ActorCtx, input: { caseId: string; note?:
       message: `Closed by ${actor.name} without the resident's confirmation (no answer after ${c.verificationReminders} reminder${c.verificationReminders === 1 ? "" : "s"})${note ? `: ${note}` : "."}`,
       patch: { resolvedAt: new Date(), resolution: "CLOSED_UNVERIFIED" },
     });
-    await notify(tx, [c.residentId], c.id, "closed-unverified", { kind: "UPDATE", title: `Closed: ${c.title}`, body: "We did not hear back, so this was closed. Reopen it if the problem is not fixed." });
+    // Keyed by this round of verification: a case can be reopened and closed again.
+    await notify(tx, [c.residentId], c.id, `closed-unverified:${c.verificationRequestedAt.getTime()}`, { kind: "UPDATE", title: `Closed: ${c.title}`, body: "We did not hear back, so this was closed. Reopen it if the problem is not fixed." });
     return done(c);
   });
 }
@@ -378,8 +397,12 @@ export function proposeSlots(actor: ActorCtx, input: { caseId: string; slots: Sl
     const a = liveAssignment(c);
     if (!a || a.vendorId !== actor.vendorId || a.status !== "ACCEPTED") throw notFound();
     if (c.status !== "SCHEDULING" && c.status !== "AWAITING_APPROVAL") throw conflict(`Visit times cannot be proposed now (${c.status}).`);
-    const slots = parseSlots(input.slots, new Date());
-    if (slots.length === 0) throw new HttpError(400, "Propose at least one visit time.");
+    const proposed = parseSlots(input.slots, new Date());
+    if (proposed.length === 0) throw new HttpError(400, "Propose at least one visit time.");
+    // A retried request, or a time already on offer, adds nothing: only new times are added and announced.
+    const onOffer = new Set(openSlots(a).map((s) => `${s.startAt.getTime()}/${s.endAt.getTime()}`));
+    const slots = proposed.filter((s) => !onOffer.has(`${s.startAt.getTime()}/${s.endAt.getTime()}`));
+    if (slots.length === 0) return done(c, true);
     await tx.appointmentSlot.createMany({ data: slots.map((s) => ({ caseId: c.id, assignmentId: a.id, vendorId: a.vendorId, startAt: s.startAt, endAt: s.endAt, proposedById: actor.userId! })) });
     await addEvent(tx, c.id, actor, { type: "SLOTS_PROPOSED", message: `${a.vendor.name} proposed ${slots.length} more visit time${slots.length === 1 ? "" : "s"}.`, vendorId: a.vendorId });
     if (c.status === "SCHEDULING") await refreshOwnership(tx, c, true);
@@ -535,7 +558,10 @@ export function decideBudgetRequest(actor: ActorCtx, input: { caseId: string; ap
 
 /** Confirms a window: every required party has agreed, and neither the vendor nor the unit has a clash. */
 async function confirmSlot(tx: Tx, c: LoadedCase, a: LoadedAssignment, slot: LoadedAssignment["slots"][number], by: ActorCtx) {
-  // Serialize confirmations per vendor so two cases cannot take overlapping time at once.
+  // Serialize confirmations per unit and per vendor, so two cases can take overlapping time at once neither in the
+  // same home (two vendors, one unit) nor from the same vendor. Always in this order (case, unit, vendor): no
+  // two confirmations can wait for each other's locks.
+  await tx.$queryRaw`SELECT id FROM "Unit" WHERE id = ${c.unitId} FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM "Vendor" WHERE id = ${a.vendorId} FOR UPDATE`;
   const clashes = await tx.appointmentSlot.findMany({
     where: { status: "CONFIRMED", id: { not: slot.id }, startAt: { lt: slot.endAt }, endAt: { gt: slot.startAt }, OR: [{ vendorId: a.vendorId }, { case: { unitId: c.unitId } }] },
@@ -624,7 +650,8 @@ export function verifyResolution(actor: ActorCtx, input: { caseId: string; resol
     const vendorUsers = vendor ? await vendorUserIds(tx, vendor.vendorId) : [];
     if (input.resolved) {
       await move(tx, c, "VERIFY_RESOLVED", actor, { message: `${actor.name} confirmed the problem is fixed${note ? `: ${note}` : "."}`, patch: { resolvedAt: new Date(), resolution: "VERIFIED_BY_RESIDENT" } });
-      await notify(tx, [...managers, ...vendorUsers], c.id, "resolved", { kind: "UPDATE", title: `Resolved: ${c.title}`, body: `${ref(c)} was confirmed fixed by the resident.` });
+      // Keyed by this round of verification: a case can be reopened and resolved again.
+      await notify(tx, [...managers, ...vendorUsers], c.id, `resolved:${c.verificationRequestedAt?.getTime() ?? Date.now()}`, { kind: "UPDATE", title: `Resolved: ${c.title}`, body: `${ref(c)} was confirmed fixed by the resident.` });
       return done(c);
     }
     if (note.length < 3) throw new HttpError(400, "Tell us what is still wrong.");

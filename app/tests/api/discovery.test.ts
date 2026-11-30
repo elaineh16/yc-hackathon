@@ -246,6 +246,70 @@ describe("failures never block the case", () => {
   });
 });
 
+describe("the daily budget: what was spent, on the day it was spent, whatever runs at once", () => {
+  // Four cases at Birch House, which asks a manager before every search, so each waits with its own search (four
+  // trades: no result is reused). The fixture's billing scenarios price a search like a live one, at 2 simulated
+  // credits, against the default daily budget of 6.
+  async function waitingSearches() {
+    const cases = await Promise.all([
+      electrical(noor, noorUnit),
+      brokenLock(noor, noorUnit),
+      report(noor, noorUnit, "ELEVATOR", "The elevator doors will not close on the ground floor.", { someoneTrapped: false, problem: "doors" }),
+      report(noor, noorUnit, "APPLIANCE", "The washer in my unit will not drain. Water is standing in the drum.", { appliance: "washer", problem: "wont_drain", errorCode: "OE", burningOrSparks: false, gasSmell: false }),
+    ]);
+    return Promise.all(
+      cases.map(async ({ caseId }) => {
+        const d = await waitFor(async () => (await taylor.must("getDiscoveryPanel", { caseId })).discoveries.find((x: any) => x.status === "AWAITING_MANAGER") ?? null, 120_000, "a search waiting for approval");
+        return { caseId: caseId as string, discoveryId: d.id as string };
+      }),
+    );
+  }
+  const describeRun = (d: any) => `${d.status}${d.errorCode ? ` ${d.errorCode}` : ""}`;
+
+  test("searches asked for yesterday and approved today count today: three run, and the fourth is skipped", async () => {
+    await hook("reset");
+    await hook("fiber", { scenario: "charged" });
+    const searches = await waitingSearches();
+    for (const s of searches) await hook("discoveryAge", { discoveryId: s.discoveryId, hours: 26 });
+    const outcomes: any[] = [];
+    for (const s of searches) {
+      await taylor.must("requestVendorDiscovery", { caseId: s.caseId });
+      outcomes.push((await settled(s.caseId, taylor)).discoveries[0]);
+    }
+    assert.deepEqual(outcomes.map(describeRun), ["SUCCEEDED", "SUCCEEDED", "SUCCEEDED", "SKIPPED daily_budget"], "before the ledger, spend was counted by the day a search was asked for, so all four ran");
+    assert.match(outcomes[3].errorMessage, /6 spent or reserved/);
+    const st = await taylor.must("getFiberStatus");
+    assert.deepEqual([st.spentToday, st.unconfirmedToday, st.searchesToday], [6, 0, 3]);
+  });
+  test("searches run at the same moment cannot overshoot it: the decision and the reservation share one lock", async () => {
+    await hook("reset");
+    await hook("fiber", { scenario: "charged" });
+    const searches = await waitingSearches();
+    // Approve all four, then run them with four workers at once (a queued job may take one first: each runs once).
+    await Promise.all(searches.map((s) => taylor.must("requestVendorDiscovery", { caseId: s.caseId })));
+    await Promise.all(searches.map((s) => hook("discover", { discoveryId: s.discoveryId })));
+    const outcomes = await Promise.all(searches.map(async (s) => (await settled(s.caseId, taylor)).discoveries[0]));
+    const runs = outcomes.map(describeRun).sort();
+    assert.deepEqual(runs, ["SKIPPED daily_budget", "SUCCEEDED", "SUCCEEDED", "SUCCEEDED"], runs.join(", "));
+    assert.equal((await taylor.must("getFiberStatus")).spentToday, 6, "never more than the budget");
+  });
+  test("a search that fails with a server error may still have been charged: every attempt keeps counting", async () => {
+    await hook("reset");
+    await hook("fiber", { scenario: "charged_error" });
+    const [first, second] = await waitingSearches();
+    await taylor.must("requestVendorDiscovery", { caseId: first.caseId });
+    const failed = (await settled(first.caseId, taylor, 90_000)).discoveries[0];
+    assert.equal(describeRun(failed), "FAILED provider_error");
+    assert.equal(failed.attempts, 3);
+    const st = await taylor.must("getFiberStatus");
+    assert.deepEqual([st.spentToday, st.unconfirmedToday, st.searchesToday], [0, 6, 3], "nothing reported as charged, but three attempts that may have cost 2 credits each");
+    await hook("fiber", { scenario: "charged" });
+    await taylor.must("requestVendorDiscovery", { caseId: second.caseId });
+    const next = (await settled(second.caseId, taylor)).discoveries[0];
+    assert.equal(describeRun(next), "SKIPPED daily_budget", "the budget is spent on calls that may have been charged");
+  });
+});
+
 describe("concurrency and interruption", () => {
   before(async () => {
     await hook("reset");
@@ -273,7 +337,16 @@ describe("concurrency and interruption", () => {
     await hook("fault", { point: "discovery.beforeCandidates", times: 1 });
     const before = await searchCalls();
     await taylor.must("requestVendorDiscovery", { caseId });
-    await waitFor(async () => (await taylor.must("getDiscoveryPanel", { caseId })).discoveries[0]?.status === "RUNNING", 30_000, "the interrupted run");
+    // Interrupted after the paid call: still RUNNING, with the response saved. (RUNNING alone is also true from the
+    // claim until the call returns, so waiting for it alone raced the call itself.)
+    await waitFor(
+      async () => {
+        const d = (await taylor.must("getDiscoveryPanel", { caseId })).discoveries[0];
+        return d?.status === "RUNNING" && d.placesReturned !== null;
+      },
+      30_000,
+      "the run interrupted after its paid call",
+    );
     assert.equal(await searchCalls(), before + 1);
     // The sweep notices a run stuck for over five minutes and resumes it.
     await hook("sweep", { now: new Date(Date.now() + 6 * 60_000).toISOString(), deliverEmail: false });

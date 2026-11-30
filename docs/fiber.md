@@ -62,11 +62,22 @@ message.
 4. **The job** (`vendorDiscoveryJob`, pg-boss):
    - claims the row (`QUEUED` to `RUNNING`, compare-and-set), so one worker runs it however many times it was queued;
    - checks the balance (free);
-   - refuses if the search would go below the reserve or over the daily budget;
+   - **reserves the search's cost** (`FiberCharge`), or refuses if it would go below the reserve or over the daily
+     budget. The decision and the reservation are made under one Postgres advisory lock that every server process
+     takes, so two processes cannot both fit into the last of the budget. The lock is never held during the call;
    - makes ONE search;
    - saves the raw places with `chargeInfo` before doing anything else, so an interrupted run resumes from the saved
-     response without paying again;
+     response without paying again. The charge is settled in the same write;
    - retries `unreachable` / `timeout` / 429 / 5xx with backoff (three attempts), and fails clearly after that.
+   - **How a call is counted** (`FiberCharge.status`):
+     - `CHARGED`: what the provider's `chargeInfo` reported.
+     - `RELEASED`: a refusal (a 4xx), which costs nothing.
+     - `UNKNOWN`: no answer, a server error, a charge report Relay does not recognise, or the server stopping
+       mid-call. It may have been charged, so it keeps counting at the estimate.
+     - `RESERVED`: still in flight, counted at the estimate.
+   - **Which day a call counts towards:** the day it was made. A search asked for yesterday and approved today
+     counts today.
+   - **Settings** shows what was charged today and, separately, what may have been.
 5. **Checks on every place** (`evaluatePlace`), all from the source fields:
    - a business at all? (parks, transit stops and landmarks are dropped);
    - the right trade? (supply stores are not service providers);
@@ -147,10 +158,12 @@ The browser journey "missing vendor" (`app/e2e/tests/journeys.spec.ts`) does the
 
 - A server in fixture mode shows only fixture businesses and searches; a server in any other mode shows only real
   ones (`candidateSourceFilter`, `discoveryModeFilter` in `fiber.ts`).
-- A test reset deletes fixture searches but keeps real ones (live or sandbox): they are the record of credits spent
-  that the daily budget is counted from, and the cache that stops a repeated run from paying again. Their businesses
-  are kept with the managers' decisions cleared, and a real search still waiting when its case is deleted is
-  cancelled instead of running.
+- A test reset deletes fixture searches but keeps real ones (live or sandbox), with their charges: they are the record
+  of credits spent that the daily budget is counted from, and the cache that stops a repeated run from paying again.
+  Their businesses are kept with the managers' decisions cleared, and a real search still waiting when its case is
+  deleted is cancelled instead of running.
+- Budgets count only calls made in the server's own mode. The fixture's `charged` and `charged_error` scenarios price
+  a search like a live one, with simulated credits, so the budget can be tested without a key.
 
 ## Live verification
 

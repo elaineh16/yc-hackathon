@@ -497,7 +497,11 @@ export type FiberStatus = {
   minBalance: number;
   maxCandidates: number;
   cacheDays: number;
+  /** Credits the provider reported charging today (UTC), in this server's mode. */
   spentToday: number;
+  /** Credits reserved today by calls whose cost is not known: in flight, or failed in a way that may have been charged. Counted against the budget. */
+  unconfirmedToday: number;
+  /** Calls made today that could spend credits (a reused result is not one; a refused call is not counted). */
   searchesToday: number;
   recent: (DiscoveryView & { caseRef: string | null })[];
 };

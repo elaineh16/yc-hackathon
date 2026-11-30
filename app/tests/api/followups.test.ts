@@ -186,6 +186,82 @@ describe("E and F: completion asks the resident, unresolved reopens, silence is 
   });
 });
 
+describe("reopen cycles: every round gets its own reminders, and the history matches what was sent", () => {
+  before(async () => {
+    await hook("reset");
+    await clearMailbox();
+  });
+  let day = 30;
+  const mine = async (u: User, caseId: string, eventType: string) => (await u.must("getNotifications")).items.filter((x: any) => x.caseId === caseId && x.eventType === eventType);
+  const events = async (caseId: string, type: string) => ((await morgan.must("getCase", { caseId })).events as any[]).filter((e) => e.type === type);
+  /** From a case waiting for a vendor (new or reopened) to the resident being asked whether it is fixed. */
+  async function workDone(caseId: string) {
+    await toScheduling(caseId, day);
+    day += 3;
+    const open = (await priya.must("getCase", { caseId })).assignment.slots.find((s: any) => s.status === "PROPOSED");
+    await priya.must("chooseVisitTime", { slotId: open.id });
+    await sam.must("startWork", { caseId });
+    await sam.must("completeWork", { caseId, notes: "Replaced the trap and the supply line.", finalCostCents: 18000 });
+  }
+  test("a second round of verification gets its own two reminders and its own notice to the manager", async () => {
+    const caseId = (await leak(priya, priyaUnit)).caseId;
+    await workDone(caseId);
+    for (const hours of [25, 49, 73]) await sweep(hours * H);
+    assert.equal((await mine(priya, caseId, "verification.reminder")).length, 2, "round 1: two reminders");
+    assert.equal((await mine(morgan, caseId, "verification.overdue")).length, 1, "round 1: the manager is told once");
+    await priya.must("confirmResolution", { caseId, resolved: false, note: "Still dripping under the sink" });
+
+    await workDone(caseId);
+    for (const hours of [25, 49, 73]) await sweep(hours * H);
+    for (const hours of [25, 49, 73]) await sweep(hours * H); // sweeping the same times again changes nothing
+    const reminders = await mine(priya, caseId, "verification.reminder");
+    assert.equal(reminders.length, 4, "round 2 sends its own two reminders (before the fix it reused round 1's keys and sent none)");
+    assert.equal((await mine(morgan, caseId, "verification.overdue")).length, 2, "round 2 tells the manager again");
+    const said = await events(caseId, "VERIFICATION_REMINDER");
+    assert.equal(said.length, reminders.length, "the history says a reminder was sent exactly as many times as one was");
+    assert.equal((await events(caseId, "VERIFICATION_OVERDUE")).length, 2, "one overdue entry per round");
+  });
+  test("a case resolved, reopened and resolved again tells the manager both times", async () => {
+    const caseId = (await leak(priya, priyaUnit)).caseId;
+    await workDone(caseId);
+    await priya.must("confirmResolution", { caseId, resolved: true });
+    await priya.must("reopenCase", { caseId, reason: "It started leaking again this morning" });
+    await morgan.must("markHandledOutside", { caseId, note: "Our caretaker tightened the fitting." });
+    await priya.must("confirmResolution", { caseId, resolved: true });
+    assert.equal((await mine(morgan, caseId, "case.resolved")).length, 2, "the second resolution is not skipped as a duplicate");
+  });
+  test("a sweep reports what it wrote: run again at the same time, it reports nothing new", async () => {
+    const caseId = (await leak(priya, priyaUnit)).caseId;
+    const vendors = await morgan.must("getEligibleVendors", { caseId });
+    await morgan.must("assignVendor", { caseId, vendorId: vendors.find((v: any) => v.name === "Northside Plumbing").id });
+    const first = (await sweep(13 * H)).result; // past half of the vendor's 24-hour window
+    const again = (await sweep(13 * H)).result;
+    assert.equal(first.offerReminders, 1);
+    assert.equal(again.offerReminders, 0, "the reminder already went out; before the fix every sweep counted it again");
+    assert.equal((await mine(sam, caseId, "offer.reminder")).length, 1);
+    await morgan.must("withdrawOffer", { caseId, reason: "Test finished" });
+  });
+  test("a rejected estimate followed by a new one gets its own approval reminder", async () => {
+    const caseId = (await leak(priya, priyaUnit)).caseId;
+    const overThreshold = async () => {
+      const vendors = await morgan.must("getEligibleVendors", { caseId });
+      await morgan.must("assignVendor", { caseId, vendorId: vendors.find((v: any) => v.name === "Northside Plumbing").id });
+      const offer = (await sam.must("getMyJobs")).offers.find((o: any) => o.id === caseId);
+      await sam.must("respondToOffer", { assignmentId: offer.assignmentId, accept: true, estimateType: "FIXED", estimateCents: 60000, slots: [slot(day, 9)] });
+      day += 2;
+      assert.equal((await morgan.must("getCase", { caseId })).status, "AWAITING_APPROVAL");
+    };
+    await overThreshold();
+    await sweep(25 * H);
+    assert.equal((await mine(morgan, caseId, "estimate.reminder")).length, 1, "round 1: day-1 reminder");
+    await morgan.must("decideSpend", { caseId, approve: false, note: "Too expensive, trying another quote" });
+    await overThreshold();
+    await sweep(25 * H);
+    await sweep(25 * H);
+    assert.equal((await mine(morgan, caseId, "estimate.reminder")).length, 2, "round 2: its own day-1 reminder, once");
+  });
+});
+
 describe("email delivery: duplicates, outages, retries and missing configuration", () => {
   before(async () => {
     await hook("reset");

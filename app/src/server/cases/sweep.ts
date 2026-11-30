@@ -91,30 +91,36 @@ export async function sweepDeadlines(now: Date = new Date(), o: { deliverEmail?:
       const c = await lockCase(tx, row.id);
       if (c.status !== "AWAITING_VERIFICATION" || !c.verificationRequestedAt) return;
       const every = c.property.verificationReminderMinutes * 60_000;
-      const closeAt = c.verificationRequestedAt.getTime() + c.property.verificationCloseAfterMinutes * 60_000;
-      const nextReminderAt = c.verificationRequestedAt.getTime() + (c.verificationReminders + 1) * every;
+      // This round of verification. A case that is reopened and completed again starts a new round with its own
+      // reminders, so every key and history check below carries it.
+      const round = c.verificationRequestedAt.getTime();
+      const closeAt = round + c.property.verificationCloseAfterMinutes * 60_000;
+      const nextReminderAt = round + (c.verificationReminders + 1) * every;
       if (now.getTime() >= nextReminderAt && nextReminderAt < closeAt && c.verificationReminders < c.property.maxReminders) {
         const n = c.verificationReminders + 1;
         await tx.case.update({ where: { id: c.id }, data: { verificationReminders: n, nextActionDueAt: new Date(Math.min(nextReminderAt + every, closeAt)) } });
-        await addEvent(tx, c.id, SYSTEM, { type: "VERIFICATION_REMINDER", message: `Reminder ${n} of ${c.property.maxReminders} sent to ${c.resident.displayName}: please confirm whether the problem is fixed.` });
-        await notify(tx, [c.residentId], c.id, `verify-reminder:${n}`, {
+        const sent = await notify(tx, [c.residentId], c.id, `verify-reminder:${round}:${n}`, {
           kind: "ACTION",
           title: `Is this fixed? ${c.title}`,
           body: `Reminder ${n} of ${c.property.maxReminders}. Please answer "Yes, resolved" or "No, still having problems". If we do not hear back, your property manager will follow up.`,
           ackBy: new Date(closeAt),
         });
-        result.verificationReminders++;
+        // The history says a reminder was sent only when one was.
+        if (sent > 0) {
+          await addEvent(tx, c.id, SYSTEM, { type: "VERIFICATION_REMINDER", message: `Reminder ${n} of ${c.property.maxReminders} sent to ${c.resident.displayName}: please confirm whether the problem is fixed.`, data: { round } });
+          result.verificationReminders++;
+        }
       }
       if (now.getTime() >= closeAt) {
         // The resident still has the case. Managers are told they may now decide; nothing is resolved automatically.
-        const asked = await notify(tx, await managerIds(tx, c.propertyId), c.id, "verify-overdue", {
+        const asked = await notify(tx, await managerIds(tx, c.propertyId), c.id, `verify-overdue:${round}`, {
           kind: "ACTION",
           title: `No confirmation from the resident: ${caseRef(c.number)}`,
           body: `${c.verificationReminders} reminder${c.verificationReminders === 1 ? "" : "s"} sent and the waiting period has passed. You can close it as unverified or follow up.`,
         });
-        const already = await tx.caseEvent.findFirst({ where: { caseId: c.id, type: "VERIFICATION_OVERDUE" } });
+        const already = await tx.caseEvent.findFirst({ where: { caseId: c.id, type: "VERIFICATION_OVERDUE", data: { path: ["round"], equals: round } } });
         if (!already) {
-          await addEvent(tx, c.id, SYSTEM, { type: "VERIFICATION_OVERDUE", audience: "MANAGEMENT", message: "The resident has not confirmed within the waiting period. A manager may close this as unverified." });
+          await addEvent(tx, c.id, SYSTEM, { type: "VERIFICATION_OVERDUE", audience: "MANAGEMENT", message: "The resident has not confirmed within the waiting period. A manager may close this as unverified.", data: { round } });
           result.managersAsked += asked > 0 ? 1 : 0;
         }
       }
@@ -178,17 +184,16 @@ export async function sweepDeadlines(now: Date = new Date(), o: { deliverEmail?:
     if (sent) result.appointmentReminders++;
   }
 
-  // 6. Estimates waiting for a manager: one reminder a day, at most three.
+  // 6. Estimates waiting for a manager: one reminder a day, at most three, for each estimate. A rejected estimate
+  //    followed by a new one is a new round (it entered AWAITING_APPROVAL again), with its own three.
   const stale = await prisma.case.findMany({ where: { status: "AWAITING_APPROVAL", statusChangedAt: { lt: new Date(now.getTime() - 24 * 3600_000) } }, select: { id: true, number: true, title: true, propertyId: true, statusChangedAt: true } });
   for (const c of stale) {
     const day = Math.floor((now.getTime() - c.statusChangedAt.getTime()) / (24 * 3600_000));
     if (day > 3) continue;
-    const before = await prisma.notification.count({ where: { caseId: c.id, dedupeKey: { startsWith: `${c.id}:approval-reminder:${day}:` } } });
-    if (before > 0) continue;
-    await prisma.$transaction(async (tx) => {
-      await notify(tx, await managerIds(tx, c.propertyId), c.id, `approval-reminder:${day}`, { kind: "ACTION", title: `Still waiting for your approval: ${caseRef(c.number)}`, body: `${c.title}. Day ${day} of waiting.` });
-    });
-    result.approvalReminders++;
+    const key = `approval-reminder:${c.statusChangedAt.getTime()}:${day}`;
+    if ((await prisma.notification.count({ where: { caseId: c.id, dedupeKey: { startsWith: `${c.id}:${key}:` } } })) > 0) continue;
+    const sent = await prisma.$transaction(async (tx) => notify(tx, await managerIds(tx, c.propertyId), c.id, key, { kind: "ACTION", title: `Still waiting for your approval: ${caseRef(c.number)}`, body: `${c.title}. Day ${day} of waiting.` }));
+    if (sent > 0) result.approvalReminders++;
   }
 
   // 7. Emergencies nobody acknowledged in time: the managers are alerted once more, once per emergency (not once per

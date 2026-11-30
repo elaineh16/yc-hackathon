@@ -29,6 +29,9 @@ const offerOf = async (u: User, caseId: string) => (await u.must("getMyJobs")).o
 
 before(async () => {
   await hook("reset");
+  // This suite files far more reports per resident than a person would in an hour (the race tests repeat). The limit
+  // itself is tested in audit.test.ts; the next suite's reset restores it.
+  await hook("env", { set: { LIMIT_REPORTS_PER_HOUR: "200" } });
   [priya, daniel, noor, morgan, taylor, sam, jo, ana] = await Promise.all(["priya", "daniel", "noor", "morgan", "taylor", "sam", "jo", "ana"].map(login));
   priyaUnit = (await priya.must("getMe")).units[0].id;
   danielUnit = (await daniel.must("getMe")).units[0].id;
@@ -140,6 +143,68 @@ describe("workflow rules", () => {
     assert.equal(after.status, "SCHEDULING");
     assert.equal(after.assignment.slots[0].status, "UNAVAILABLE");
     assert.equal(after.holder, "CONTRACTOR", "the contractor is asked for new times");
+  });
+  test("appointment conflict in one home: two vendors picked for the same time at once, exactly one is confirmed", async () => {
+    // Six rounds, because a race does not show every time. Before the unit lock, each vendor's lock let both through.
+    const outcomes: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const when = slot(20 + i * 2, 10);
+      const a = await offered(northside);
+      const b = await offered(harbour);
+      for (const [u, caseId] of [[sam, a], [jo, b]] as const) {
+        const assignmentId = (await offerOf(u, caseId)).assignmentId;
+        await u.must("respondToOffer", { assignmentId, accept: true, estimateType: "FIXED", estimateCents: 15000, slots: [when] });
+      }
+      const ids = await Promise.all([a, b].map(async (caseId) => (await priya.must("getCase", { caseId })).assignment.slots[0].id));
+      const picks = await Promise.all(ids.map((slotId) => priya.op("chooseVisitTime", { slotId })));
+      outcomes.push(picks.map((p) => (p.status === 200 ? p.data.status : `${p.status} ${p.code}`)).sort().join(" + "));
+    }
+    assert.deepEqual(outcomes, Array(6).fill("409 slot_conflict + SCHEDULED"), `per round: ${outcomes.join("; ")}`);
+  });
+  test("late approval: a chosen visit time that has already started is not confirmed; the resident is asked again", async () => {
+    const caseId = await offered(northside);
+    const assignmentId = (await offerOf(sam, caseId)).assignmentId;
+    const start = Date.now() + 3000;
+    const soon = { startAt: new Date(start).toISOString(), endAt: new Date(start + 3600_000).toISOString() };
+    await sam.must("respondToOffer", { assignmentId, accept: true, estimateType: "FIXED", estimateCents: 60000, slots: [soon, slot(9, 9)] });
+    const early = (await priya.must("getCase", { caseId })).assignment.slots.find((s: any) => new Date(s.startAt).getTime() === start);
+    assert.equal((await priya.must("chooseVisitTime", { slotId: early.id })).confirmed, false, "waits for the manager's approval");
+    await new Promise((r) => setTimeout(r, 3500)); // the visit starts before the manager approves
+    await morgan.must("decideSpend", { caseId, approve: true });
+    const after = await priya.must("getCase", { caseId });
+    assert.equal(after.status, "SCHEDULING", "not scheduled for a visit that had already started");
+    assert.equal(after.assignment.slots.find((s: any) => s.id === early.id).status, "UNAVAILABLE");
+    assert.equal(after.holder, "RESIDENT", "another proposed time is still open, so the resident chooses");
+    const inbox = (await priya.must("getNotifications")).items.filter((n: any) => n.caseId === caseId);
+    assert.ok(inbox.some((n: any) => /The time you chose, .+, is no longer available\. Northside Plumbing proposed 1 other time/.test(n.body)), "the resident is told why and what to do");
+    assert.ok(!inbox.some((n: any) => /^Visit confirmed/.test(n.title)), "no confirmation for a visit that cannot happen");
+  });
+  test("a chosen time another booking took while the estimate waited: the resident is told, not left guessing", async () => {
+    const when = slot(12, 10);
+    const a = await offered(northside);
+    await sam.must("respondToOffer", { assignmentId: (await offerOf(sam, a)).assignmentId, accept: true, estimateType: "FIXED", estimateCents: 60000, slots: [when] });
+    await priya.must("chooseVisitTime", { slotId: (await priya.must("getCase", { caseId: a })).assignment.slots[0].id });
+    const b = await offered(harbour); // the same home, another vendor, within the threshold: confirmed at once
+    await jo.must("respondToOffer", { assignmentId: (await offerOf(jo, b)).assignmentId, accept: true, estimateType: "FIXED", estimateCents: 15000, slots: [when] });
+    assert.equal((await priya.must("chooseVisitTime", { slotId: (await priya.must("getCase", { caseId: b })).assignment.slots[0].id })).status, "SCHEDULED");
+    await morgan.must("decideSpend", { caseId: a, approve: true });
+    const after = await priya.must("getCase", { caseId: a });
+    assert.equal(after.status, "SCHEDULING");
+    assert.equal(after.assignment.slots[0].status, "UNAVAILABLE");
+    const inbox = (await priya.must("getNotifications")).items.filter((n: any) => n.caseId === a);
+    assert.ok(inbox.some((n: any) => /The time you chose, .+, is no longer available\. Northside Plumbing will propose new times/.test(n.body)), "the resident is told their time is gone");
+  });
+  test("visit times sent twice, or retried at once, are added and announced once", async () => {
+    const caseId = await offered(northside);
+    await sam.must("respondToOffer", { assignmentId: (await offerOf(sam, caseId)).assignmentId, accept: true, estimateType: "FIXED", estimateCents: 15000, slots: [slot(40, 9)] });
+    const more = [slot(41, 9), slot(42, 13)];
+    const both = await Promise.all([1, 2].map(() => sam.op("proposeVisitTimes", { caseId, slots: more })));
+    assert.deepEqual(both.map((r) => r.status), [200, 200]);
+    assert.equal(both.filter((r) => r.data.repeated === false).length, 1, "exactly one took effect");
+    assert.equal((await sam.must("proposeVisitTimes", { caseId, slots: more })).repeated, true);
+    assert.equal((await priya.must("getCase", { caseId })).assignment.slots.length, 3, "no duplicated windows");
+    const told = (await priya.must("getNotifications")).items.filter((n: any) => n.caseId === caseId && /^New visit times/.test(n.title));
+    assert.equal(told.length, 1, "the resident is told once");
   });
   test("cancellation after an offer withdraws it from the vendor", async () => {
     const caseId = await offered(northside);

@@ -63,7 +63,16 @@ Most open states can also move to `ESCALATED` (a manager or the coordinator) and
 
 - A contractor accepts with either a fixed estimate or "inspection first" (optionally with a fee), plus one to five visit windows.
 - A fixed estimate at or below the property's approval threshold is approved by policy and recorded as such. A higher estimate, or any inspection-first response, waits for a manager, who approves a maximum (not below the estimate) or rejects it. A rejection releases the vendor and returns the case to assignment.
-- The resident can pick a window while the approval is pending. The visit is confirmed only when both conditions hold: the spending is settled and the resident has chosen. Confirmation re-checks, under a per-vendor lock, that neither the vendor nor the unit already has a confirmed visit at an overlapping time. On a clash the window is marked unavailable and the contractor is asked for new times.
+- **Picking a window while the approval is pending.** The resident can do this. The visit is confirmed only when both
+  conditions hold: the spending is settled and the resident has chosen.
+- **The check at confirmation.** Under a lock on the unit and on the vendor, Relay re-checks that neither already has
+  a confirmed visit at an overlapping time. On a clash the window is marked unavailable and the contractor is asked
+  for new times.
+- **A late approval.** If the window the resident chose has already started, approving the spending does not confirm
+  it. The window is marked unavailable, and the resident is told and asked to choose again. The same happens when
+  another booking took the time while the estimate waited.
+- **Retries.** Proposing times that are already on offer adds nothing, so a retried request does not duplicate
+  windows or notifications.
 - A contractor's final cost above the approved maximum is flagged to managers.
 - Mid-job, a contractor can ask for more money (an amount and the reason). The case does not move. The manager approves (the maximum rises by that amount) or declines. Nothing above the approved maximum is authorised meanwhile, and the AI can summarise the request but never decide it.
 
