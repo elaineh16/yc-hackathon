@@ -58,6 +58,8 @@ route VendorsRoute { path: "/ops/vendors", to: VendorsPage }
 page VendorsPage { authRequired: true, component: import { VendorsPage } from "@src/client/pages/manager/VendorsPage" }
 route SettingsRoute { path: "/ops/settings", to: SettingsPage }
 page SettingsPage { authRequired: true, component: import { SettingsPage } from "@src/client/pages/manager/SettingsPage" }
+route DiagnosticsRoute { path: "/ops/diagnostics", to: DiagnosticsPage }
+page DiagnosticsPage { authRequired: true, component: import { DiagnosticsPage } from "@src/client/pages/manager/DiagnosticsPage" }
 
 // Contractor workspace
 route JobsRoute { path: "/jobs", to: JobsPage }

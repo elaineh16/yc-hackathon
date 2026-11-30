@@ -1,7 +1,7 @@
 // The case workspace (managers): the resident's words and Relay's reading, the state and who holds it, what the AI
 // proposed and what actually ran, vendors and discovery, approvals, the visit, every follow-up and its delivery, and
 // the full history. Proposals, executions, acceptances, confirmations, waiting and failures are always told apart.
-import { ArrowLeft, Bot, CalendarCheck, CheckCircle2, ChevronDown, CircleAlert, HandCoins, Plus, RefreshCw, Search, ShieldAlert, Sparkles, Wrench } from "lucide-react";
+import { ArrowLeft, CalendarCheck, CheckCircle2, CircleAlert, HandCoins, Plus, RefreshCw, Search, ShieldAlert, Sparkles, Wrench } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import {
@@ -32,9 +32,9 @@ import { DiscoveryPanel } from "../../components/discovery";
 import { FollowUpsPanel } from "../../components/followups";
 import { Provenance } from "../../components/provenance";
 import { Shell } from "../../components/shell";
-import { IssuePanel } from "../../components/story";
+import { RelayReading, ReportedWords } from "../../components/story";
 import { dayTime, money, toCents, useAction, when } from "../../lib";
-import { Badge, Button, cn, Dialog, DialogContent, DialogTrigger, Hint, Input, Label, Notice, Panel, PanelHeader, Select, Spinner, Textarea } from "../../ui";
+import { Badge, Button, cn, Dialog, DialogContent, DialogTrigger, Disclosure, Hint, Input, Label, Notice, Panel, PanelHeader, Select, Spinner, Textarea } from "../../ui";
 
 export function CaseDetailPage() {
   const { caseId = "" } = useParams();
@@ -50,40 +50,43 @@ function Detail({ caseId }: { caseId: string }) {
   if (isLoading) return <Spinner />;
   if (error || !c) return <Notice tone="danger">This case could not be loaded. It may not exist, or it belongs to a property you do not manage.</Notice>;
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-[86rem] space-y-6">
       <div>
         <Link to="/ops/cases" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
           <ArrowLeft className="size-4" /> Cases
         </Link>
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1>
-            <div className="mt-1.5">
-              <CaseMeta c={c} />
-            </div>
+            <CaseMeta c={c} />
+            <h1 className="mt-2 text-[26px] leading-tight font-semibold tracking-[-0.015em] text-balance sm:text-[28px]">{c.title}</h1>
           </div>
           <CaseMenu c={c} />
         </div>
       </div>
-      <NextActionBar c={c} viewer="MANAGER" />
-      <CaseProgress status={c.status} />
-      {/* One action panel, placed by the grid: first on a phone (before the long story), top of the side column on a desktop. */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_25rem] lg:grid-rows-[auto_1fr]">
-        <div className="lg:col-start-2 lg:row-start-1">
+      <div className="space-y-3">
+        <NextActionBar c={c} viewer="MANAGER" />
+        <CaseProgress status={c.status} />
+      </div>
+      {/* The next step comes first on a phone and a tablet (before the long story), and stays in the side rail on a desktop. */}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[auto_1fr]">
+        <div className="min-w-0 xl:col-start-2 xl:row-start-1">
           <ActionPanel c={c} />
         </div>
-        <div className="min-w-0 space-y-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-          <IssuePanel c={c} />
-          {isTrade(c.category) && <DiscoveryPanel caseId={c.id} />}
+        <div className="min-w-0 space-y-6 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+          <Panel className="divide-y divide-line">
+            <ReportedWords c={c} className="p-5 sm:p-6" />
+            <RelayReading c={c} className="p-5 sm:p-6" />
+          </Panel>
           <AiPanel c={c} />
+          {isTrade(c.category) && <DiscoveryPanel caseId={c.id} />}
           <Panel>
-            <PanelHeader title="History">Everything that happened on this case, in order, labelled by who or what did it.</PanelHeader>
-            <div className="p-4">
+            <PanelHeader title="History">Who did what, in order. Relay's routine steps are folded in; every event is one click away.</PanelHeader>
+            <div className="p-5 sm:p-6">
               <Timeline events={c.events} provenance />
             </div>
           </Panel>
         </div>
-        <aside className="space-y-5 lg:col-start-2 lg:row-start-2 lg:self-start">
+        <aside className="min-w-0 space-y-5 xl:col-start-2 xl:row-start-2 xl:self-start">
           <VendorPanel c={c} />
           {c.followUps && <FollowUpsPanel items={c.followUps} />}
         </aside>
@@ -232,13 +235,27 @@ function AssignVendor({ c }: { c: CaseDetail }) {
   const [vendorId, setVendorId] = useState<string>("");
   const [note, setNote] = useState("");
   const a = useAction();
-  const chosen = vendorId || vendors?.find((v) => v.name === suggestion?.vendorName)?.id || "";
+  const suggestedId = vendors?.find((v) => v.name === suggestion?.vendorName)?.id ?? "";
+  const chosen = vendorId || suggestedId || "";
   const noun = isTrade(c.category) ? TRADE_NOUN[c.category] : "vendor";
+  // Sending the suggested vendor accepts Relay's proposal (recorded as approved by this manager); any other choice is
+  // the manager's own offer.
+  const send = () =>
+    a.run("assign", () => (suggestion && chosen === suggestedId ? decideSuggestion({ proposalId: suggestion.id, accept: true, note: note || undefined }) : assignVendor({ caseId: c.id, vendorId: chosen, note })));
   return (
     <Panel className="border-move">
-      <PanelHeader title={c.status === "REOPENED" ? "Assign a vendor again" : "Assign a vendor"}>Vendors approved at this property for {CATEGORY_SHORT[c.category].toLowerCase()} work.</PanelHeader>
-      <div className="space-y-3 p-4">
+      <PanelHeader title={c.status === "REOPENED" ? "Assign a vendor again" : "Assign a vendor"}>Approved at this property for {CATEGORY_SHORT[c.category].toLowerCase()} work.</PanelHeader>
+      <div className="space-y-3 p-4 sm:p-5">
         {a.error && <Notice tone="danger">{a.error}</Notice>}
+        {suggestion && (
+          <div className="rounded-lg border border-[#d5daf0] bg-ai-soft px-3.5 py-3 text-sm" data-testid="ai-suggestion">
+            <p className="flex items-center gap-1.5 font-medium text-ai">
+              <Sparkles className="size-4" /> Relay suggests {suggestion.vendorName}
+            </p>
+            {suggestion.rationale && <p className="mt-1 text-ink-2">{suggestion.rationale}</p>}
+            <p className="mt-1.5 text-xs text-muted">An AI suggestion: nothing is sent until you choose.</p>
+          </div>
+        )}
         {isLoading && <Spinner />}
         {vendors && vendors.length === 0 && (
           <Notice tone="warn" title={`No approved ${noun} for this property`}>
@@ -255,12 +272,12 @@ function AssignVendor({ c }: { c: CaseDetail }) {
         <fieldset className="space-y-2">
           <legend className="sr-only">Vendor</legend>
           {vendors?.map((v) => (
-            <label key={v.id} className={cn("flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm", chosen === v.id ? "border-ink bg-sunk" : "border-line hover:bg-sunk")}>
+            <label key={v.id} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition-colors", chosen === v.id ? "border-ink bg-sunk/70" : "border-line hover:bg-sunk/60")}>
               <input type="radio" name="vendor" className="mt-1 accent-ink" checked={chosen === v.id} onChange={() => setVendorId(v.id)} />
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2 font-medium">
                   {v.name}
-                  {suggestion?.vendorName === v.name && <Provenance kind="ai-proposal" label="Relay suggests" />}
+                  {suggestedId === v.id && <Provenance kind="ai-proposal" label="Suggested" />}
                 </span>
                 <span className="mt-0.5 block text-xs text-muted">
                   {v.openJobs} open job{v.openJobs === 1 ? "" : "s"}
@@ -278,7 +295,7 @@ function AssignVendor({ c }: { c: CaseDetail }) {
               <Label htmlFor="vnote">Note to the vendor (optional)</Label>
               <Input id="vnote" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Access, timing, anything they should know" />
             </div>
-            <Button variant="move" className="w-full" disabled={!chosen} busy={a.busy === "assign"} onClick={() => a.run("assign", () => assignVendor({ caseId: c.id, vendorId: chosen, note }))}>
+            <Button variant="move" size="lg" className="w-full" disabled={!chosen} busy={a.busy === "assign"} onClick={send}>
               <Wrench /> Send the job offer
             </Button>
           </>
@@ -570,87 +587,95 @@ function AiPanel({ c }: { c: CaseDetail }) {
   const ai = c.ai;
   const { data: status } = useQuery(getAiStatus, undefined, { refetchInterval: 30000 });
   const a = useAction();
-  const [showRuns, setShowRuns] = useState(false);
   if (!ai) return null;
-  const pending = ai.proposals.filter((p) => p.status === "PENDING");
+  // A vendor suggestion is shown, and decided, in the "Assign a vendor" panel: not twice.
+  const pending = ai.proposals.filter((p) => p.status === "PENDING" && !(p.kind === "ASSIGN_VENDOR" && c.can.assignVendor));
   const past = ai.proposals.filter((p) => p.status !== "PENDING");
+  const open = c.status !== "RESOLVED" && c.status !== "CANCELLED";
   return (
-    <Panel className="border-[#d5daf0]">
+    <Panel>
       <PanelHeader
         title={
           <span className="flex items-center gap-2">
-            <Bot className="size-4 text-ai" /> Relay AI coordinator
+            <Sparkles className="size-4 text-ai" /> Relay's recommendation
           </span>
         }
         action={
-          c.status !== "RESOLVED" &&
-          c.status !== "CANCELLED" && (
+          open && (
             <Button size="sm" variant="ghost" disabled={ai.pending} busy={a.busy === "again"} onClick={() => a.run("again", () => askRelayToReassess({ caseId: c.id }))}>
               <RefreshCw /> {ai.pending ? "Review queued" : "Review again"}
             </Button>
           )
         }
       >
-        {status ? (status.available ? `Model: ${status.model}. It proposes; this property's policy decides what may run.` : `Unavailable: ${status.reason} The case continues manually.`) : null}
+        {status && !status.available ? "Relay AI is unavailable right now. The case continues manually." : "Relay AI proposes. You decide, within this property's policy."}
       </PanelHeader>
-      <div className="space-y-4 p-4">
+      <div className="space-y-4 p-5 sm:p-6">
         {a.error && <Notice tone="danger">{a.error}</Notice>}
         {ai.assessment ? (
           <div>
-            <p className="flex items-center gap-2 text-xs text-muted">
-              <Provenance kind="ai-proposal" label="AI assessment" /> {when(ai.assessedAt)}
-            </p>
-            <p className="mt-1.5 text-sm">{ai.assessment}</p>
+            <p className="prose-read text-[15px]">{ai.assessment}</p>
+            <p className="mt-1.5 text-xs text-muted">Relay AI's reading of the case, {when(ai.assessedAt)}. Written by the model: the report above is the record.</p>
           </div>
         ) : (
-          <p className="text-sm text-muted">{ai.pending ? "A review is queued or running for this case." : "No assessment yet."}</p>
+          <p className="text-sm text-muted">{ai.pending ? "Relay is reviewing this case." : "No recommendation yet."}</p>
         )}
         {pending.map((p) => (
           <Suggestion key={p.id} p={p} />
         ))}
-        {past.length > 0 && (
-          <div>
-            <p className="eyebrow">Earlier proposals</p>
-            <ul className="mt-1.5 space-y-1.5 text-xs">
-              {past.slice(0, 6).map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center gap-2">
-                  <Provenance kind={OUTCOME[p.status].kind} label={OUTCOME[p.status].label} />
-                  <span className="font-medium text-ink-2">{p.summary}</span>
-                  {p.outcome && <span className="text-muted">{p.outcome}</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {ai.runs.length > 0 && (
-          <div>
-            <button className="flex items-center gap-1 text-xs font-medium text-muted hover:text-ink" onClick={() => setShowRuns(!showRuns)} aria-expanded={showRuns}>
-              <ChevronDown className={cn("size-3.5 transition-transform", showRuns && "rotate-180")} /> What Relay did ({ai.runs.length} review{ai.runs.length === 1 ? "" : "s"}, every tool call as recorded)
-            </button>
-            {showRuns && (
-              <ol className="mt-2 space-y-3">
-                {ai.runs.map((r) => (
-                  <li key={r.id} className="rounded-md border border-line p-3 text-xs">
-                    <p className="flex flex-wrap items-center gap-2">
-                      <Provenance kind={r.status === "SUCCEEDED" ? "ai-action" : r.status === "RUNNING" ? "waiting" : r.status === "SKIPPED" ? "skipped" : "failed"} label={r.status.toLowerCase()} />
-                      <span className="font-medium">{r.kind === "INTAKE" ? "Intake conversation" : `After: ${r.trigger.toLowerCase().replace(/_/g, " ")}`}</span>
-                      <span className="text-muted">
-                        {when(r.createdAt)}
-                        {r.durationMs ? `, ${Math.round(r.durationMs / 1000)} s` : ""}, <span className="font-mono">{r.model}</span>
-                      </span>
-                    </p>
-                    {r.error && <p className="mt-1 text-warn">{r.error}</p>}
-                    <ol className="mt-2 space-y-1">
-                      {r.steps.map((s, i) => (
-                        <li key={i} className={cn("flex gap-2", !s.ok && "text-warn")}>
-                          <span className="w-40 shrink-0 truncate font-mono text-[11px] text-faint">{s.tool}</span>
-                          <span>{s.summary}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </li>
-                ))}
-              </ol>
+        {(past.length > 0 || ai.runs.length > 0) && (
+          <div className="flex flex-col gap-3 border-t border-line pt-4">
+            {past.length > 0 && (
+              <Disclosure summary={`Earlier suggestions (${past.length})`}>
+                <ul className="space-y-2 text-[13px]">
+                  {past.slice(0, 8).map((p) => (
+                    <li key={p.id} className="flex flex-wrap items-center gap-2">
+                      <Provenance kind={OUTCOME[p.status].kind} label={OUTCOME[p.status].label} />
+                      <span className="font-medium text-ink-2">{p.summary}</span>
+                      {p.outcome && <span className="text-muted">{p.outcome}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </Disclosure>
+            )}
+            {ai.runs.length > 0 && (
+              <Disclosure summary={`Technical details: ${ai.runs.length} review${ai.runs.length === 1 ? "" : "s"}, every tool call as recorded`}>
+                <p className="mb-3 text-xs text-muted">
+                  {status?.available ? (
+                    <>
+                      Model <span className="font-mono">{status.model}</span>.{" "}
+                    </>
+                  ) : null}
+                  The model proposes through tools; deterministic policy decides what runs. See also{" "}
+                  <Link to="/ops/diagnostics" className="underline underline-offset-2 hover:text-ink">
+                    Diagnostics
+                  </Link>
+                  .
+                </p>
+                <ol className="space-y-3">
+                  {ai.runs.map((r) => (
+                    <li key={r.id} className="rounded-lg border border-line p-3 text-xs">
+                      <p className="flex flex-wrap items-center gap-2">
+                        <Provenance kind={r.status === "SUCCEEDED" ? "ai-action" : r.status === "RUNNING" ? "waiting" : r.status === "SKIPPED" ? "skipped" : "failed"} label={r.status.toLowerCase()} />
+                        <span className="font-medium">{r.kind === "INTAKE" ? "Intake conversation" : `After: ${r.trigger.toLowerCase().replace(/_/g, " ")}`}</span>
+                        <span className="text-muted">
+                          {when(r.createdAt)}
+                          {r.durationMs ? `, ${Math.round(r.durationMs / 1000)} s` : ""}, <span className="font-mono">{r.model}</span>
+                        </span>
+                      </p>
+                      {r.error && <p className="mt-1 text-warn">{r.error}</p>}
+                      <ol className="mt-2 space-y-1">
+                        {r.steps.map((st, i) => (
+                          <li key={i} className={cn("flex gap-2", !st.ok && "text-warn")}>
+                            <span className="w-36 shrink-0 truncate font-mono text-[11px] text-faint">{st.tool}</span>
+                            <span className="min-w-0">{st.summary}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </li>
+                  ))}
+                </ol>
+              </Disclosure>
             )}
           </div>
         )}
@@ -663,22 +688,16 @@ function Suggestion({ p }: { p: AiProposalView }) {
   const a = useAction();
   const [text, setText] = useState(p.message ?? "");
   return (
-    <div className="rounded-md border border-[#d5daf0] bg-ai-soft p-3" data-testid="ai-suggestion">
+    <div className="rounded-lg border border-[#d5daf0] bg-ai-soft/70 p-4" data-testid="ai-suggestion">
       <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ai">
-        <Provenance kind="ai-proposal" label="AI proposal, not done yet" />
-        <Sparkles className="size-4" /> {p.summary}
+        <Provenance kind="ai-proposal" label="Suggestion, not done yet" />
+        {p.summary}
       </p>
-      {p.rationale && (
-        <p className="mt-1 text-sm text-ink-2">
-          {/* The model's own wording: only drafts to residents and notes on businesses are checked against the facts. */}
-          <span className="text-muted">Relay AI's reason, in its own words (not checked): </span>
-          {p.rationale}
-        </p>
-      )}
+      {p.rationale && <p className="mt-2 text-sm text-ink-2">{p.rationale}</p>}
       {p.kind === "MESSAGE_RESIDENT" && (
         <>
-          <Textarea className="mt-2 bg-surface" value={text} onChange={(e) => setText(e.target.value)} aria-label="Message to the resident" />
-          <p className="mt-1 text-[11px] text-muted">Drafted by Relay AI and checked against the case facts. It is sent only if you approve it, and recorded as approved by you.</p>
+          <Textarea className="mt-3 bg-surface" value={text} onChange={(e) => setText(e.target.value)} aria-label="Message to the resident" />
+          <p className="mt-1 text-[11px] text-muted">Checked against the case facts. Sent only if you approve it, and recorded as approved by you.</p>
         </>
       )}
       <p className="mt-2 flex items-start gap-1.5 text-xs text-muted">

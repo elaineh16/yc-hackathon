@@ -40,17 +40,17 @@ function List() {
       ].map(([label, items]) =>
         (items as typeof open).length ? (
           <section key={label as string} className="mb-6">
-            <h2 className="mb-2 text-sm font-medium text-muted">{label as string}</h2>
+            <h2 className="mb-2.5 text-[13px] font-semibold tracking-[0.01em] text-muted uppercase">{label as string}</h2>
             <Panel>
               <ul className="divide-y divide-line">
                 {(items as typeof open).map((c) => {
                   const h = holderText(c.holder, "RESIDENT");
                   return (
                     <li key={c.id}>
-                      <Link to={`/my/cases/${c.id}`} className="flex items-center gap-3 px-4 py-3.5 hover:bg-sunk">
+                      <Link to={`/my/cases/${c.id}`} className="flex items-center gap-3 px-4 py-4 hover:bg-sunk/60 sm:px-5">
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-medium">{c.title}</p>
-                          <p className={cn("mt-0.5 text-sm", h.mine ? "font-medium text-[#b8460a]" : "text-muted")}>{h.mine ? `Your move: ${c.nextAction.toLowerCase()}` : c.nextAction || (c.status === "RESOLVED" ? "Fixed" : "Cancelled")}</p>
+                          <p className={cn("mt-0.5 text-sm", h.mine ? "font-medium text-[#b8460a]" : "text-muted")}>{h.mine ? `Your move: ${c.nextAction.toLowerCase()}` : !c.nextAction ? (c.status === "RESOLVED" ? "Fixed" : "Cancelled") : /^Your /.test(c.nextAction) ? c.nextAction : `${h.text}: ${c.nextAction.charAt(0).toLowerCase()}${c.nextAction.slice(1)}`}</p>
                           <p className="mt-0.5 text-xs text-faint">
                             {c.ref}, updated {when(c.updatedAt)}
                           </p>

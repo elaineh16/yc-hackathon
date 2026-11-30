@@ -61,17 +61,17 @@ function Inbox() {
   return (
     <>
       <PageTitle title="Cases">{data ? `${data.total} case${data.total === 1 ? "" : "s"}` : " "}</PageTitle>
-      <div className="mb-4 flex flex-wrap gap-1" role="tablist" aria-label="Views">
+      <div className="mb-4 flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Views">
         {VIEWS.map((v) => (
-          <button key={v.key} role="tab" aria-selected={view === v.key} onClick={() => set("view", v.key === "open" ? "" : v.key)} className={cn("rounded-full px-3 py-1.5 text-sm", view === v.key ? "bg-ink text-white" : "text-muted hover:bg-sunk hover:text-ink")}>
+          <button key={v.key} role="tab" aria-selected={view === v.key} onClick={() => set("view", v.key === "open" ? "" : v.key)} className={cn("shrink-0 rounded-full px-3 py-1.5 text-sm whitespace-nowrap", view === v.key ? "bg-ink text-white" : "text-muted hover:bg-sunk hover:text-ink")}>
             {v.label}
           </button>
         ))}
       </div>
-      <div className="mb-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_10rem_11rem]">
-        <label className="relative">
+      <div className="mb-4 grid gap-2 sm:grid-cols-3 xl:grid-cols-[minmax(0,1fr)_10rem_10rem_11rem]">
+        <label className="relative sm:col-span-3 xl:col-span-1">
           <span className="sr-only">Search</span>
-          <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-faint" />
+          <Search className="pointer-events-none absolute top-3 left-3 size-4 text-faint" />
           <Input className="pl-9" placeholder="Search by reference, title, unit, resident or vendor" value={q} onChange={(e) => (setQ(e.target.value), set("q", e.target.value))} />
         </label>
         <Select aria-label="Category" value={category} onChange={(e) => set("category", e.target.value)}>
@@ -103,8 +103,34 @@ function Inbox() {
         )}
         {data && data.items.length === 0 && <Empty title="No cases match">Try another view or clear the search.</Empty>}
         {data && data.items.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[56rem] text-sm">
+          <ul className="divide-y divide-line xl:hidden">
+            {data.items.map((c) => {
+              const due = dueIn(c.nextActionDueAt);
+              return (
+                <li key={c.id}>
+                  <Link to={`/ops/cases/${c.id}`} className="block px-4 py-3.5 hover:bg-sunk/60">
+                    <p className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{c.title}</span>
+                      {c.severity !== "ROUTINE" && <SeverityBadge severity={c.severity} />}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      <span className="font-mono">{c.ref}</span> · {c.propertyName}, unit {c.unitLabel}
+                      {c.vendorName ? ` · ${c.vendorName}` : ""}
+                    </p>
+                    <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]">
+                      <StatusBadge status={c.status} category={c.category} />
+                      <span className={cn(c.holder === "MANAGER" ? "font-medium text-[#b8460a]" : "text-ink-2")}>{c.nextAction || "None"}</span>
+                      {due && <span className={cn("text-xs", due.overdue ? "text-danger" : "text-muted")}>{due.text}</span>}
+                    </p>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {data && data.items.length > 0 && (
+          <div className="hidden overflow-x-auto xl:block">
+            <table className="w-full min-w-[52rem] text-sm">
               <thead className="border-b border-line bg-sunk/60 text-left text-xs text-muted">
                 <tr>
                   <th className="px-4 py-2 font-medium">Case</th>

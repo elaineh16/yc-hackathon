@@ -7,12 +7,12 @@
 // call drops before the agent files anything, and puts it under the same safety net as a chat: a possible emergency
 // in the resident's words is filed at once by Relay's rules, and a call that ends with nothing filed goes to a person.
 import { ConversationProvider, useConversation } from "@elevenlabs/react";
-import { Mic, PhoneOff } from "lucide-react";
-import { useRef, useState } from "react";
+import { CheckCircle2, Loader2, Mic, PhoneOff } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { recordVoiceEvent, startVoiceIntake, submitVoiceReport } from "wasp/client/operations";
 import { errorText, requestId } from "../../lib";
-import { Button, Notice, Panel } from "../../ui";
+import { cn, Notice, Panel } from "../../ui";
 
 type Line = { role: "user" | "agent"; text: string };
 type Filed = { caseId: string; message: string };
@@ -125,42 +125,78 @@ function Voice({ unitId }: { unitId: string }) {
     }
   }
 
+  // Keep the newest line in view as the call goes on.
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" });
+  }, [lines.length, filed]);
+  const statusText = live ? (conversation.isSpeaking ? "Relay is speaking" : "Listening") : status === "connecting" ? "Connecting" : filed ? "Report filed" : "Not connected";
   return (
-    <Panel className="p-4">
-      <div className="max-h-[50dvh] min-h-40 space-y-2 overflow-y-auto" aria-live="polite">
-        {lines.length === 0 && <p className="text-sm text-muted">Tap Start and describe the problem. Relay will ask what it needs and file the report.</p>}
-        {lines.map((l, i) => (
-          <p key={i} className={l.role === "user" ? "ml-auto max-w-[85%] rounded-lg bg-ink px-3 py-2 text-sm text-white" : "max-w-[85%] rounded-lg bg-sunk px-3 py-2 text-sm"}>
-            {l.text}
-          </p>
-        ))}
+    <Panel className="overflow-hidden">
+      <div className="flex flex-col items-center px-6 pt-8 pb-6 text-center">
+        <div className="relative grid size-28 place-items-center">
+          {live && <span className={cn("absolute inset-2 rounded-full animate-listen", conversation.isSpeaking ? "bg-ai/25" : "bg-move/30")} aria-hidden />}
+          {live ? (
+            <button
+              onClick={() => conversation.endSession()}
+              aria-label="End call"
+              className="relative grid size-20 place-items-center rounded-full bg-danger text-white shadow-float transition-transform hover:scale-[1.03] active:scale-95 [&_svg]:size-7"
+            >
+              <PhoneOff />
+            </button>
+          ) : (
+            <button
+              onClick={start}
+              disabled={status === "connecting"}
+              aria-label={passed && !filed ? "Call again" : "Start talking"}
+              aria-busy={status === "connecting" || undefined}
+              className="relative grid size-20 place-items-center rounded-full bg-move text-white shadow-float transition-transform hover:scale-[1.03] active:scale-95 disabled:opacity-70 [&_svg]:size-7"
+            >
+              {status === "connecting" ? <Loader2 className="animate-spin" /> : <Mic />}
+            </button>
+          )}
+        </div>
+        <p className="mt-3 text-[15px] font-semibold" aria-live="polite">
+          {live ? statusText : status === "connecting" ? "Connecting…" : passed && !filed ? "Call again" : filed ? "Report filed" : "Start talking"}
+        </p>
+        <p className="mt-1 max-w-sm text-sm text-muted">
+          {live
+            ? "Speak naturally. Relay asks what it needs, reads the details back, and files the report when you confirm."
+            : "Describe the problem in your own words. Relay asks what it needs, reads it back, and files it with your property manager."}
+        </p>
+        <span className="sr-only">{statusText}</span>
       </div>
-      {error && <Notice tone="danger" className="mt-3">{error}</Notice>}
-      {filed && (
-        <Notice tone="ok" className="mt-3">
-          {filed.message}{" "}
-          <button className="underline" onClick={() => navigate(`/my/cases/${filed.caseId}`)}>
-            Follow it
-          </button>
-        </Notice>
+      {(lines.length > 0 || error || filed || passed) && (
+        <div className="space-y-3 border-t border-line bg-paper/60 px-4 py-4 sm:px-5">
+          <div ref={log} className="max-h-[46dvh] space-y-2.5 overflow-y-auto" aria-live="polite" data-testid="voice-transcript">
+            {lines.map((l, i) => (
+              <p
+                key={i}
+                className={cn(
+                  "max-w-[85%] animate-rise rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed",
+                  l.role === "user" ? "ml-auto rounded-br-md bg-ink text-white" : "rounded-bl-md border border-line bg-surface text-ink",
+                )}
+              >
+                {l.text}
+              </p>
+            ))}
+          </div>
+          {error && <Notice tone="danger">{error}</Notice>}
+          {filed && (
+            <Notice tone="ok" icon={<CheckCircle2 />}>
+              {filed.message}{" "}
+              <button className="font-medium underline underline-offset-2" onClick={() => navigate(`/my/cases/${filed.caseId}`)}>
+                Follow it
+              </button>
+            </Notice>
+          )}
+          {passed && !filed && !live && (
+            <Notice tone="warn">
+              The call ended before a report was filed. What you said is saved, and it has been passed to your property manager so a person reads it. You can call again, or use the chat or the form.
+            </Notice>
+          )}
+        </div>
       )}
-      {passed && !filed && !live && (
-        <Notice tone="warn" className="mt-3">
-          The call ended before a report was filed. What you said is saved, and it has been passed to your property manager so a person reads it. You can call again, or use the chat or the form.
-        </Notice>
-      )}
-      <div className="mt-4 flex items-center gap-3">
-        {live ? (
-          <Button variant="danger" onClick={() => conversation.endSession()}>
-            <PhoneOff /> End call
-          </Button>
-        ) : (
-          <Button variant="move" busy={status === "connecting"} onClick={start}>
-            <Mic /> {passed && !filed ? "Call again" : "Start talking"}
-          </Button>
-        )}
-        <span className="text-sm text-muted">{live ? (conversation.isSpeaking ? "Relay is speaking" : "Listening") : status === "connecting" ? "Connecting" : "Not connected"}</span>
-      </div>
     </Panel>
   );
 }

@@ -27,7 +27,7 @@ function Report({ me }: { me: Me }) {
   if (me.units.length === 0) return <Notice tone="warn">Your account is not linked to a unit yet. Ask your property manager to add you.</Notice>;
   return (
     <>
-      <PageTitle title="Report a problem">Describe it in your own words. Relay files it with your property manager and keeps you updated here.</PageTitle>
+      <PageTitle title="Report a problem">Tell Relay in your own words, by chat, by voice or with the form. It files the report with your property manager and keeps you updated here.</PageTitle>
       {me.units.length > 1 && (
         <div className="mb-4 max-w-xs">
           <Label htmlFor="unit">Unit</Label>
@@ -40,23 +40,31 @@ function Report({ me }: { me: Me }) {
           </Select>
         </div>
       )}
-      <div className="mb-4 flex flex-wrap gap-1" role="tablist" aria-label="How to report">
+      <div className={cn("mb-5 grid gap-1 rounded-xl bg-sunk p-1", me.voiceAvailable ? "grid-cols-3" : "grid-cols-2")} role="tablist" aria-label="How to report">
         {(
           [
-            ["chat", "Chat with Relay", <Bot key="b" />],
-            ...(me.voiceAvailable ? [["voice", "Talk to Relay", <Mic key="m" />]] : []),
-            ["form", "Use the form", <ClipboardList key="c" />],
-          ] as [Mode, string, ReactNode][]
-        ).map(([k, label, icon]) => (
-          <button key={k} role="tab" aria-selected={effective === k} onClick={() => setMode(k)} className={cn("flex items-center gap-2 rounded-full px-3 py-1.5 text-sm [&_svg]:size-4", effective === k ? "bg-ink text-white" : "text-muted hover:bg-sunk hover:text-ink")}>
+            ["chat", "Chat with Relay", "Chat", <Bot key="b" />],
+            ...(me.voiceAvailable ? [["voice", "Talk to Relay", "Talk", <Mic key="m" />]] : []),
+            ["form", "Use the form", "Form", <ClipboardList key="c" />],
+          ] as [Mode, string, string, ReactNode][]
+        ).map(([k, label, short, icon]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={effective === k}
+            aria-label={label}
+            onClick={() => setMode(k)}
+            className={cn("flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-sm font-medium transition-colors [&_svg]:size-4", effective === k ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink")}
+          >
             {icon}
-            {label}
+            <span className="sm:hidden">{short}</span>
+            <span className="hidden sm:inline">{label}</span>
           </button>
         ))}
       </div>
       {effective === "chat" && ai?.available === false && (
         <Notice tone="warn" className="mb-4" title="Relay's assistant is offline">
-          {ai.reason} The form below works without it.
+          You can still report the problem: the form below works without it, and it goes to the same place.
         </Notice>
       )}
       {effective === "chat" && <Chat unitId={unitId} onUnavailable={(text, conversationId) => (setDraft(text), setFromChat(conversationId), setMode("form"))} />}
@@ -125,9 +133,12 @@ function Chat({ unitId, onUnavailable }: { unitId: string; onUnavailable: (text:
   const words = view.messages.filter((m) => m.role === "resident").map((m) => m.text).join("\n");
   return (
     <Panel className="flex flex-col">
-      <div className="flex items-center justify-between border-b border-line px-4 py-2.5 text-sm">
+      <div className="flex items-center justify-between border-b border-line px-4 py-3 text-sm">
         <span className="flex items-center gap-2 font-medium">
-          <Bot className="size-4 text-ai" /> Relay <Badge tone="ai">AI assistant</Badge>
+          <span className="grid size-7 place-items-center rounded-full bg-ai-soft text-ai">
+            <Bot className="size-4" />
+          </span>
+          Relay <Badge tone="ai">AI assistant</Badge>
         </span>
         <Button size="sm" variant="ghost" onClick={restart} disabled={view.pending}>
           Start over
@@ -135,7 +146,7 @@ function Chat({ unitId, onUnavailable }: { unitId: string; onUnavailable: (text:
       </div>
       <div className="max-h-[60dvh] min-h-64 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite" data-testid="chat-log">
         {view.messages.map((m, i) => (
-          <div key={i} className={cn("max-w-[85%] rounded-lg px-3 py-2 text-[15px] whitespace-pre-line", m.role === "resident" ? "ml-auto bg-ink text-white" : "bg-sunk text-ink")}>
+          <div key={i} className={cn("max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed whitespace-pre-line", m.role === "resident" ? "ml-auto rounded-br-md bg-ink text-white" : "rounded-bl-md bg-sunk text-ink")}>
             {m.text}
           </div>
         ))}
@@ -143,7 +154,7 @@ function Chat({ unitId, onUnavailable }: { unitId: string; onUnavailable: (text:
           <p className="flex items-start gap-2 text-sm text-muted" data-testid="chat-pending">
             <Bot className="mt-0.5 size-4 shrink-0 text-ai" />
             <span>
-              Message saved. Relay is writing a reply (<Elapsed since={view.pendingSince} />). On this local model it can take up to a minute.
+              Message saved. Relay is writing a reply (<Elapsed since={view.pendingSince} />). It can take up to a minute.
             </span>
           </p>
         )}
@@ -235,7 +246,7 @@ function ReportForm({ unitId, initialText, fromConversationId }: { unitId: strin
   const set = (k: string, v: Answer) => setAnswers({ ...answers, [k]: v });
   return (
     <Panel>
-      <form onSubmit={submit} className="space-y-5 p-4">
+      <form onSubmit={submit} className="space-y-5 p-5">
         <div>
           <Label htmlFor="cat">What kind of problem?</Label>
           <Select id="cat" value={category} onChange={(e) => (setCategory(e.target.value as Category), setAnswers({}))}>

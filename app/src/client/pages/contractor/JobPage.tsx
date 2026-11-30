@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { addProgressNote, cancelVisit, completeWork, getCase, proposeVisitTimes, requestMoreBudget, respondToOffer, startWork, useQuery } from "wasp/client/operations";
 import type { CaseDetail } from "../../../shared/views";
-import { NextActionBar, SeverityBadge, Timeline } from "../../components/case";
+import { CaseProgress, NextActionBar, SeverityBadge, Timeline } from "../../components/case";
 import { Shell } from "../../components/shell";
 import { IssuePanel } from "../../components/story";
 import { dayTime, money, toCents, useAction } from "../../lib";
@@ -24,21 +24,26 @@ function Detail({ caseId }: { caseId: string }) {
         <Link to="/jobs" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
           <ArrowLeft className="size-4" /> My jobs
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">{c.title}</h1>
-        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-          <span className="font-mono text-[13px]">{c.ref}</span>
+        <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span className="font-mono text-[13px] font-medium text-ink-2">{c.ref}</span>
           <SeverityBadge severity={c.severity} />
           <span className="flex items-center gap-1">
             <MapPin className="size-3.5" /> {c.propertyAddress}, unit {c.unitLabel}
           </span>
         </p>
+        <h1 className="mt-1 text-[26px] leading-tight font-semibold tracking-[-0.015em] text-balance">{c.title}</h1>
       </div>
-      <NextActionBar c={c} viewer="CONTRACTOR" />
+      <div className="space-y-3">
+        <NextActionBar c={c} viewer="CONTRACTOR" />
+        <CaseProgress status={c.status} />
+      </div>
       <Work c={c} />
       <Budget c={c} />
       {c.appointment && (
-        <Panel className="flex items-center gap-3 p-4">
-          <CalendarCheck className="size-5 text-ok" />
+        <Panel className="flex items-center gap-3 p-4 sm:p-5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ok-soft text-ok">
+            <CalendarCheck className="size-5" />
+          </span>
           <p className="font-medium">Visit: {c.appointment.label}</p>
           {c.can.cancelAppointment && <CancelVisit caseId={c.id} />}
         </Panel>
@@ -46,7 +51,7 @@ function Detail({ caseId }: { caseId: string }) {
       <IssuePanel c={c} />
       <Panel>
         <PanelHeader title="Job history" />
-        <div className="p-4">
+        <div className="p-5">
           <Timeline events={c.events} compact />
         </div>
       </Panel>
@@ -249,7 +254,7 @@ function Budget({ c }: { c: CaseDetail }) {
   if (cr?.status === "PENDING") {
     return (
       <Notice tone="warn" title={`Waiting for the manager: ${money(cr.cents)} more`}>
-        You asked {c.assignment?.changeRequest?.requestedAt ? "for more budget" : ""}: “{cr.reason}”. Stay within {money(cap)} until they decide.
+        You asked {c.assignment?.changeRequest?.requestedAt ? "for more budget" : ""}: “{cr.reason.replace(/[.\s]+$/, "")}.” Stay within {money(cap)} until they decide.
       </Notice>
     );
   }

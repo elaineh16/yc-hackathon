@@ -16,8 +16,8 @@ function Board({ vendor }: { vendor: string }) {
   if (isLoading || !data) return <Spinner />;
   const section = (title: string, items: JobItem[], empty: string) => (
     <section className="mb-6">
-      <h2 className="mb-2 text-sm font-medium text-muted">
-        {title} <span className="tnum">({items.length})</span>
+      <h2 className="mb-2.5 text-[13px] font-semibold tracking-[0.01em] text-muted uppercase">
+        {title} <span className="font-normal tnum">({items.length})</span>
       </h2>
       <Panel>{items.length ? <ul className="divide-y divide-line">{items.map((j) => <Job key={j.assignmentId} j={j} />)}</ul> : <p className="px-4 py-5 text-sm text-muted">{empty}</p>}</Panel>
     </section>
@@ -38,7 +38,7 @@ function Job({ j }: { j: JobItem }) {
   const mine = j.holder === "CONTRACTOR";
   return (
     <li>
-      <Link to={`/jobs/${j.id}`} className="flex items-center gap-3 px-4 py-3.5 hover:bg-sunk">
+      <Link to={`/jobs/${j.id}`} className="flex items-center gap-3 px-4 py-4 hover:bg-sunk/60 sm:px-5">
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2">
             <span className="truncate font-medium">{j.title}</span>

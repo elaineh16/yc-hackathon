@@ -1,5 +1,5 @@
 // The frame around every signed-in page: navigation for the role, notifications, email preferences, a role guard.
-import { Bell, Building2, ClipboardList, Gauge, Inbox, LogOut, Mail, Settings, Wrench } from "lucide-react";
+import { Activity, Bell, Building2, ClipboardList, Gauge, Inbox, LogOut, Mail, Settings, Wrench } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
 import { logout } from "wasp/client/auth";
@@ -125,7 +125,13 @@ const MANAGER_NAV: { section: string; items: NavItem[] }[] = [
       { to: "/ops/vendors", label: "Vendors", icon: <Building2 /> },
     ],
   },
-  { section: "Admin", items: [{ to: "/ops/settings", label: "Settings", icon: <Settings /> }] },
+  {
+    section: "Admin",
+    items: [
+      { to: "/ops/settings", label: "Settings", icon: <Settings /> },
+      { to: "/ops/diagnostics", label: "Diagnostics", icon: <Activity /> },
+    ],
+  },
 ];
 const NAV: Record<Exclude<Role, "MANAGER">, NavItem[]> = {
   RESIDENT: [
@@ -140,8 +146,11 @@ export function Shell({ role, children, wide }: { role: Role; children: (me: Me)
   const [emailOpen, setEmailOpen] = useState(false);
   if (!me)
     return (
-      <div className="grid min-h-dvh place-items-center">
-        <Spinner />
+      <div className="grid min-h-dvh place-items-center bg-paper" aria-busy="true">
+        <div className="flex flex-col items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-xl bg-move text-[15px] font-bold text-white shadow-card">R</span>
+          <Spinner />
+        </div>
       </div>
     );
   const where = role === "MANAGER" ? me.properties.map((p) => p.name).join(", ") : role === "CONTRACTOR" ? me.vendor?.name : me.units.map((u) => `${u.propertyName}, ${u.label}`).join("; ");
@@ -153,7 +162,7 @@ export function Shell({ role, children, wide }: { role: Role; children: (me: Me)
 
   if (role === "MANAGER") {
     return (
-      <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:bg-[linear-gradient(to_right,var(--color-night)_15.5rem,var(--color-paper)_15.5rem)]">
+      <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:bg-[linear-gradient(to_right,var(--color-night)_14rem,var(--color-paper)_14rem)]">
         <aside className="sticky top-0 z-20 flex items-center gap-2 bg-night px-3 py-2 text-white lg:h-dvh lg:flex-col lg:items-stretch lg:gap-0 lg:px-3 lg:py-4">
           <Link to="/ops" className="mr-2 flex items-center gap-2 px-2 lg:mb-5">
             <span className="grid size-7 place-items-center rounded-md bg-move text-[13px] font-bold">R</span>
@@ -191,7 +200,7 @@ export function Shell({ role, children, wide }: { role: Role; children: (me: Me)
             {signOut}
           </div>
         </aside>
-        <main className={cn("mx-auto w-full px-4 py-6 sm:px-6 lg:px-8", wide ? "max-w-[92rem]" : "max-w-6xl")}>{children(me)}</main>
+        <main className={cn("mx-auto w-full min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8", wide ? "max-w-[92rem]" : "max-w-6xl")}>{children(me)}</main>
         <EmailSettings me={me} open={emailOpen} onOpenChange={setEmailOpen} />
       </div>
     );
@@ -222,7 +231,7 @@ export function Shell({ role, children, wide }: { role: Role; children: (me: Me)
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-3xl px-4 py-6">{children(me)}</main>
+      <main className="mx-auto w-full max-w-3xl min-w-0 px-4 py-6 sm:py-8">{children(me)}</main>
       <EmailSettings me={me} open={emailOpen} onOpenChange={setEmailOpen} />
     </div>
   );
@@ -232,7 +241,7 @@ export const PageTitle = ({ title, children, action, eyebrow }: { title: ReactNo
   <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
     <div className="min-w-0">
       {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
-      <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+      <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.015em] text-ink sm:text-[28px]">{title}</h1>
       {children && <div className="mt-1 text-sm text-muted">{children}</div>}
     </div>
     {action}

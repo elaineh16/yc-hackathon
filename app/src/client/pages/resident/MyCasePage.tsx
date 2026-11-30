@@ -24,22 +24,26 @@ function Detail({ caseId }: { caseId: string }) {
         <Link to="/my" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
           <ArrowLeft className="size-4" /> My requests
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">{c.title}</h1>
-        <p className="tnum mt-1 text-sm text-muted">
-          {c.ref}, reported {when(c.createdAt)}
+        <p className="tnum mt-3 text-sm text-muted">
+          <span className="font-mono text-[13px] font-medium text-ink-2">{c.ref}</span> · reported {when(c.createdAt)}
         </p>
+        <h1 className="mt-1 text-[26px] leading-tight font-semibold tracking-[-0.015em] text-balance">{c.title}</h1>
       </div>
       {c.emergency && c.status !== "RESOLVED" && (
         <Notice tone="danger" icon={<ShieldAlert />} title="If anyone is in danger, call 911">
           {c.emergencyInstructions}
         </Notice>
       )}
-      <NextActionBar c={c} viewer="RESIDENT" />
-      <CaseProgress status={c.status} />
+      <div className="space-y-3">
+        <NextActionBar c={c} viewer="RESIDENT" />
+        <CaseProgress status={c.status} />
+      </div>
       <YourMove c={c} />
       {c.appointment && (
-        <Panel className="flex items-center gap-3 p-4">
-          <CalendarCheck className="size-5 text-ok" />
+        <Panel className="flex items-center gap-3 p-4 sm:p-5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ok-soft text-ok">
+            <CalendarCheck className="size-5" />
+          </span>
           <div>
             <p className="font-medium">Visit confirmed: {c.appointment.label}</p>
             <p className="text-sm text-muted">{c.assignment?.vendorName}</p>
@@ -50,7 +54,7 @@ function Detail({ caseId }: { caseId: string }) {
       <IssuePanel c={c} />
       <Panel>
         <PanelHeader title="Updates" />
-        <div className="p-4">
+        <div className="p-5">
           <Timeline events={c.events} compact />
         </div>
       </Panel>

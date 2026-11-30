@@ -3,7 +3,7 @@ import { Bell, ChevronDown, Mail } from "lucide-react";
 import { useState } from "react";
 import type { FollowUpView } from "../../shared/views";
 import { dueIn, when } from "../lib";
-import { cn, Panel, PanelHeader } from "../ui";
+import { cn, Panel } from "../ui";
 import { Delivery } from "./provenance";
 
 const EVENT: Record<string, string> = {
@@ -50,48 +50,61 @@ const EVENT: Record<string, string> = {
 };
 
 export function FollowUpsPanel({ items }: { items: FollowUpView[] }) {
+  const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, 10);
   const email = items.filter((f) => f.channel === "EMAIL");
   const sent = email.filter((f) => f.status === "ACCEPTED" || f.status === "CAPTURED").length;
+  const overdue = items.filter((f) => f.ackDueAt && !f.acknowledgedAt && new Date(f.ackDueAt) < new Date()).length;
+  const failed = items.filter((f) => f.status === "FAILED").length;
   return (
     <Panel>
-      <PanelHeader title={<span className="flex items-center gap-2"><Bell className="size-4 text-muted" /> Follow-ups</span>}>
-        {items.length} notification{items.length === 1 ? "" : "s"} on this case; {sent} of {email.length} email{email.length === 1 ? "" : "s"} handed to a mail server. In-app ones are in the person's Relay inbox.
-      </PanelHeader>
-      {items.length === 0 ? (
-        <p className="px-4 py-5 text-sm text-muted">Nobody has been notified yet.</p>
-      ) : (
-        <ul className="divide-y divide-line" data-testid="followups">
-          {shown.map((f) => {
-            const due = f.ackDueAt && !f.acknowledgedAt ? dueIn(f.ackDueAt) : null;
-            return (
-              <li key={f.id} className="px-4 py-2.5 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  {f.channel === "EMAIL" ? <Mail className="size-3.5 text-faint" aria-label="Email" /> : <Bell className="size-3.5 text-faint" aria-label="In-app" />}
-                  <span className="font-medium text-ink-2">{f.recipient}</span>
-                  <span className="text-faint">{f.role.toLowerCase()}</span>
-                  <Delivery f={f} />
-                  <span className="ml-auto text-faint">{when(f.at)}</span>
-                </div>
-                <p className="mt-1 text-[13px]">
-                  <span className="text-muted">{EVENT[f.eventType] ?? f.eventType}:</span> {f.title}
-                </p>
-                {(f.statusNote || f.lastError || due) && (
-                  <p className={cn("mt-0.5", f.status === "FAILED" ? "text-danger" : "text-faint")}>
-                    {f.statusNote ?? f.lastError}
-                    {due && <span className={cn(due.overdue && "text-danger")}> Acknowledgement {due.text}.</span>}
+      <button className="flex w-full items-start justify-between gap-3 px-4 py-3.5 text-left sm:px-5" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="min-w-0">
+          <span className="flex items-center gap-2 text-[15px] font-semibold">
+            <Bell className="size-4 text-muted" /> Notifications sent
+          </span>
+          <span className="mt-0.5 block text-sm text-muted">
+            {items.length === 0 ? "Nobody has been notified yet." : `${items.length} on this case · ${sent} of ${email.length} email${email.length === 1 ? "" : "s"} handed to a mail server`}
+            {overdue > 0 && <span className="text-danger"> · {overdue} acknowledgement{overdue === 1 ? "" : "s"} overdue</span>}
+            {failed > 0 && <span className="text-danger"> · {failed} failed</span>}
+          </span>
+        </span>
+        {items.length > 0 && <ChevronDown className={cn("mt-1 size-4 shrink-0 text-muted transition-transform", open && "rotate-180")} aria-hidden />}
+      </button>
+      {items.length > 0 && (
+        <div className={cn("border-t border-line", !open && "hidden")}>
+          <ul className="divide-y divide-line" data-testid="followups">
+            {shown.map((f) => {
+              const due = f.ackDueAt && !f.acknowledgedAt ? dueIn(f.ackDueAt) : null;
+              return (
+                <li key={f.id} className="px-4 py-2.5 text-xs sm:px-5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {f.channel === "EMAIL" ? <Mail className="size-3.5 text-faint" aria-label="Email" /> : <Bell className="size-3.5 text-faint" aria-label="In-app" />}
+                    <span className="font-medium text-ink-2">{f.recipient}</span>
+                    <span className="text-faint">{f.role.toLowerCase()}</span>
+                    <Delivery f={f} />
+                    <span className="ml-auto text-faint">{when(f.at)}</span>
+                  </div>
+                  <p className="mt-1 text-[13px]">
+                    <span className="text-muted">{EVENT[f.eventType] ?? f.eventType}:</span> {f.title}
                   </p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {items.length > 10 && (
-        <button className="flex w-full items-center justify-center gap-1 border-t border-line py-2 text-xs text-muted hover:text-ink" onClick={() => setAll(!all)}>
-          <ChevronDown className={cn("size-3.5", all && "rotate-180")} /> {all ? "Show fewer" : `Show all ${items.length}`}
-        </button>
+                  {(f.statusNote || f.lastError || due) && (
+                    <p className={cn("mt-0.5", f.status === "FAILED" ? "text-danger" : "text-faint")}>
+                      {f.statusNote ?? f.lastError}
+                      {due && <span className={cn(due.overdue && "text-danger")}> Acknowledgement {due.text}.</span>}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {items.length > 10 && (
+            <button className="flex w-full items-center justify-center gap-1 border-t border-line py-2 text-xs text-muted hover:text-ink" onClick={() => setAll(!all)}>
+              <ChevronDown className={cn("size-3.5", all && "rotate-180")} /> {all ? "Show fewer" : `Show all ${items.length}`}
+            </button>
+          )}
+        </div>
       )}
     </Panel>
   );

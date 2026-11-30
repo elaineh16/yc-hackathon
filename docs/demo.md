@@ -30,11 +30,10 @@ Mailpit, which Relay records as captured, not delivered.
 
 **3. The manager's command center (45 s).** As `morgan`, point out:
 
-- the numbers are counted from the database;
-- "Your move" lists what needs a person and why;
-- the vendor discovery queue;
-- Relay AI workflows show what each review did;
-- overdue acknowledgements.
+- the summary line and the four counts come from the database;
+- "Your move" lists what needs a person and why, with Relay's suggestion inline;
+- "Finding vendors", the vendor discovery queue;
+- Diagnostics (under Admin) shows what each AI review did, email delivery and overdue acknowledgements.
 
 **4. A missing vendor, found and onboarded (90 s).** Open the AC case. Maple Court has no approved heating and
 cooling vendor, so discovery ran. Show:
