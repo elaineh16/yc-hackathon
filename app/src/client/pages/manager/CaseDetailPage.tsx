@@ -591,6 +591,7 @@ function AiPanel({ c }: { c: CaseDetail }) {
   // A vendor suggestion is shown, and decided, in the "Assign a vendor" panel: not twice.
   const pending = ai.proposals.filter((p) => p.status === "PENDING" && !(p.kind === "ASSIGN_VENDOR" && c.can.assignVendor));
   const past = ai.proposals.filter((p) => p.status !== "PENDING");
+  const vendorPick = ai.proposals.find((p) => p.status === "PENDING" && p.kind === "ASSIGN_VENDOR" && c.can.assignVendor);
   const open = c.status !== "RESOLVED" && c.status !== "CANCELLED";
   return (
     <Panel>
@@ -612,17 +613,21 @@ function AiPanel({ c }: { c: CaseDetail }) {
       </PanelHeader>
       <div className="space-y-4 p-5 sm:p-6">
         {a.error && <Notice tone="danger">{a.error}</Notice>}
-        {ai.assessment ? (
-          <div>
-            <p className="prose-read text-[15px]">{ai.assessment}</p>
-            <p className="mt-1.5 text-xs text-muted">Relay AI's reading of the case, {when(ai.assessedAt)}. Written by the model: the report above is the record.</p>
+        {/* Only what passed validation and policy is shown here: a proposal. The model's free-text note is not checked
+            against the case, so it sits with the technical details below. */}
+        {vendorPick && (
+          <div className="rounded-lg border border-[#d5daf0] bg-ai-soft px-4 py-3.5">
+            <p className="text-[15px] font-medium text-ink">Send the job to {vendorPick.vendorName ?? "an approved vendor"}.</p>
+            {vendorPick.rationale && <p className="prose-read mt-1 text-sm text-ink-2">{vendorPick.rationale}</p>}
+            <p className="mt-2 text-xs text-muted">Choose the vendor in "Assign a vendor". Nothing is sent until you do.</p>
           </div>
-        ) : (
-          <p className="text-sm text-muted">{ai.pending ? "Relay is reviewing this case." : "No recommendation yet."}</p>
         )}
         {pending.map((p) => (
           <Suggestion key={p.id} p={p} />
         ))}
+        {!vendorPick && pending.length === 0 && (
+          <p className="text-sm text-muted">{ai.pending ? "Relay is reviewing this case." : "No suggestion right now. Relay reviews the case again when something changes."}</p>
+        )}
         {(past.length > 0 || ai.runs.length > 0) && (
           <div className="flex flex-col gap-3 border-t border-line pt-4">
             {past.length > 0 && (
@@ -640,6 +645,12 @@ function AiPanel({ c }: { c: CaseDetail }) {
             )}
             {ai.runs.length > 0 && (
               <Disclosure summary={`Technical details: ${ai.runs.length} review${ai.runs.length === 1 ? "" : "s"}, every tool call as recorded`}>
+                {ai.assessment && (
+                  <div className="mb-4 rounded-lg bg-sunk px-3.5 py-3">
+                    <p className="text-xs font-medium text-muted">The model's own note, {when(ai.assessedAt)}. Not checked against the case:</p>
+                    <p className="mt-1 text-[13px] text-ink-2">{ai.assessment}</p>
+                  </div>
+                )}
                 <p className="mb-3 text-xs text-muted">
                   {status?.available ? (
                     <>

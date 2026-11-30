@@ -206,7 +206,19 @@ export async function caseDetail(actor: ActorCtx, caseId: unknown): Promise<Case
         ? (await prisma.case.findMany({ where: { intakeGroup: c.intakeGroup, id: { not: c.id }, residentId: c.residentId, propertyId: c.propertyId }, select: { id: true, number: true, title: true, status: true } })).map((r) => ({ id: r.id, ref: caseRef(r.number), title: r.title, status: r.status }))
         : [],
     followUps: role === "MANAGER" ? await followUps(c.id) : null,
+    call: c.channel === "VOICE" && role !== "CONTRACTOR" ? await callTranscript(c.id) : null,
   };
+}
+
+/**
+ * A voice report's description is written by the voice assistant and read back to the resident before filing. What
+ * was actually said is the call's transcript (speech recognition, as Relay stored it): for the resident and managers.
+ */
+async function callTranscript(caseId: string): Promise<{ who: "resident" | "relay"; text: string }[] | null> {
+  const conv = await prisma.intakeConversation.findFirst({ where: { caseId, channel: "VOICE" }, select: { messages: true } });
+  const lines = Array.isArray(conv?.messages) ? (conv.messages as { role?: string; text?: string }[]) : [];
+  const call = lines.filter((m) => (m.role === "resident" || m.role === "relay") && typeof m.text === "string" && m.text.trim()).map((m) => ({ who: m.role as "resident" | "relay", text: m.text as string }));
+  return call.length ? call : null;
 }
 
 /** Every notification on the case, per person and channel, with its real delivery state. */

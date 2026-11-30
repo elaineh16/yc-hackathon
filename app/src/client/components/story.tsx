@@ -1,11 +1,12 @@
-// The case "story", kept in two clearly separate parts for every role: what the resident actually said (never
-// rewritten), and how Relay understood it (labelled by who produced it). Relay AI's proposals are a third part, shown
+// The case "story", kept in two clearly separate parts for every role: what the resident reported (a chat or form in
+// their own words; a call as the voice assistant wrote it down and read it back, with the call itself word for word),
+// and how Relay understood it (labelled by who produced it). Relay AI's proposals are a third part, shown
 // only to managers on the case workspace.
 import { Bot, ClipboardList, Mic, ShieldAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CaseDetail } from "../../shared/views";
 import { categoryLabel, clock, when } from "../lib";
-import { Badge, cn, Notice, Panel } from "../ui";
+import { Badge, cn, Disclosure, Notice, Panel } from "../ui";
 
 const SOURCE: Record<CaseDetail["triageSource"], string> = {
   RULES: "Sorted by Relay's rules from the form",
@@ -19,7 +20,7 @@ const CHANNEL: Record<CaseDetail["channel"], { label: string; icon: ReactNode }>
   TEXT: { label: "Report form", icon: <ClipboardList /> },
 };
 
-/** The resident's own words, as they were given. */
+/** What the resident reported, never rewritten after filing; for a call, with the call itself word for word. */
 export function ReportedWords({ c, className }: { c: CaseDetail; className?: string }) {
   const ch = CHANNEL[c.channel] ?? CHANNEL.TEXT;
   const first = c.residentName.split(" ")[0];
@@ -42,6 +43,24 @@ export function ReportedWords({ c, className }: { c: CaseDetail; className?: str
         </Notice>
       )}
       <blockquote className="prose-read mt-3 border-l-[3px] border-move/70 pl-4 text-[17px] leading-[1.6] whitespace-pre-line">“{c.description}”</blockquote>
+      {c.channel === "VOICE" && (
+        <p className="mt-2 pl-[19px] text-xs text-muted">
+          Written down by Relay's voice assistant and read back to {c.viewerRole === "RESIDENT" ? "you" : first} for confirmation before filing.
+        </p>
+      )}
+      {c.call && (
+        <Disclosure summary={`The call, word for word (${c.call.length} lines)`} className="mt-3 pl-[19px]">
+          <ol className="space-y-1.5 text-[13px] leading-relaxed">
+            {c.call.map((l, i) => (
+              <li key={i} className="flex gap-2">
+                <span className={cn("w-14 shrink-0 font-medium", l.who === "resident" ? "text-ink" : "text-muted")}>{l.who === "resident" ? (c.viewerRole === "RESIDENT" ? "You" : first) : "Relay"}</span>
+                <span className={l.who === "resident" ? "text-ink" : "text-ink-2"}>{l.text}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-2 text-xs text-muted">As speech recognition heard it.</p>
+        </Disclosure>
+      )}
       {c.related.length > 0 && (
         <p className="mt-3 text-xs text-muted">
           Filed from the same report:{" "}

@@ -194,7 +194,7 @@ export type FollowUpView = {
 export type CaseDetail = CaseListItem & {
   viewerRole: Role;
   channel: IntakeChannel;
-  /** The resident's own words. */
+  /** What the resident reported: their own words (chat, form), or for a call the voice assistant's write-up that the resident confirmed. */
   description: string;
   summary: string;
   triageSource: TriageSource;
@@ -226,6 +226,8 @@ export type CaseDetail = CaseListItem & {
   openQuestions: string[];
   /** Other cases filed from the same multi-issue report. */
   related: { id: string; ref: string; title: string; status: CaseStatus }[];
+  /** A voice report's call, word for word as speech recognition heard it (resident and managers only). */
+  call: { who: "resident" | "relay"; text: string }[] | null;
   /** Every notification on this case and what happened to it. Managers only. */
   followUps: FollowUpView[] | null;
 };

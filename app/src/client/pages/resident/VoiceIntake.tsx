@@ -125,15 +125,17 @@ function Voice({ unitId }: { unitId: string }) {
     }
   }
 
-  // Keep the newest line in view as the call goes on.
+  // Keep the newest line in view as the call goes on: in the transcript, and on a small screen, on the page too.
   const log = useRef<HTMLDivElement>(null);
+  const tail = useRef<HTMLDivElement>(null);
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" });
+    tail.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [lines.length, filed]);
   const statusText = live ? (conversation.isSpeaking ? "Relay is speaking" : "Listening") : status === "connecting" ? "Connecting" : filed ? "Report filed" : "Not connected";
   return (
     <Panel className="overflow-hidden">
-      <div className="flex flex-col items-center px-6 pt-8 pb-6 text-center">
+      <div className={cn("flex flex-col items-center px-6 text-center", live ? "pt-5 pb-4 sm:pt-8 sm:pb-6" : "pt-8 pb-6")}>
         <div className="relative grid size-28 place-items-center">
           {live && <span className={cn("absolute inset-2 rounded-full animate-listen", conversation.isSpeaking ? "bg-ai/25" : "bg-move/30")} aria-hidden />}
           {live ? (
@@ -159,7 +161,7 @@ function Voice({ unitId }: { unitId: string }) {
         <p className="mt-3 text-[15px] font-semibold" aria-live="polite">
           {live ? statusText : status === "connecting" ? "Connecting…" : passed && !filed ? "Call again" : filed ? "Report filed" : "Start talking"}
         </p>
-        <p className="mt-1 max-w-sm text-sm text-muted">
+        <p className={cn("mt-1 max-w-sm text-sm text-muted", live && "hidden sm:block")}>
           {live
             ? "Speak naturally. Relay asks what it needs, reads the details back, and files the report when you confirm."
             : "Describe the problem in your own words. Relay asks what it needs, reads it back, and files it with your property manager."}
@@ -167,8 +169,8 @@ function Voice({ unitId }: { unitId: string }) {
         <span className="sr-only">{statusText}</span>
       </div>
       {(lines.length > 0 || error || filed || passed) && (
-        <div className="space-y-3 border-t border-line bg-paper/60 px-4 py-4 sm:px-5">
-          <div ref={log} className="max-h-[46dvh] space-y-2.5 overflow-y-auto" aria-live="polite" data-testid="voice-transcript">
+        <div ref={tail} className="scroll-mb-4 space-y-3 border-t border-line bg-paper/60 px-4 py-4 sm:px-5">
+          <div ref={log} className="max-h-[38dvh] space-y-2.5 overflow-y-auto sm:max-h-[46dvh]" aria-live="polite" data-testid="voice-transcript">
             {lines.map((l, i) => (
               <p
                 key={i}
