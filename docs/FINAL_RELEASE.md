@@ -2,7 +2,9 @@
 
 **Status:** review candidate (not yet approved for release).
 **Branch:** `relay-v1` ([PR #10](https://github.com/elaineh16/yc-hackathon/pull/10), not merged into `main`).
-**Candidate commit:** __SHA__. **CI:** __CI__.
+**Candidate commit:** `56b9a49` (code, tests, demo tools and docs). Later commits change only this file.
+**CI:** green on `56b9a49`, in the [push run](https://github.com/elaineh16/yc-hackathon/actions/runs/46364040171) and the [pull request run](https://github.com/elaineh16/yc-hackathon/actions/runs/46364048554):
+type check, unit 52/52, the deterministic safety gate, API 121/121, browser journeys 18/18 (none retried).
 
 Everything below was run against the running application unless it says otherwise. Logs and raw results are in
 [evidence/](evidence/).
