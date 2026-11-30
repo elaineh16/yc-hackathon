@@ -25,27 +25,28 @@ import { mark, traced } from "../tracing";
 import { approvedVendorsFor, assertDispatchable } from "../vendors/directory";
 import { ensureDiscoveryTx, kickDiscovery } from "../vendors/discovery";
 import { candidateSourceFilter } from "../vendors/fiber";
-import { COORDINATOR_PROMPT as PROMPT } from "./coordinatorPolicy";
+import { COORDINATOR_RUN_BUDGET_MS, COORDINATOR_STALE_MS, COORDINATOR_PROMPT as PROMPT, escalationReasonProblem } from "./coordinatorPolicy";
 import { checkGrounding } from "./grounding";
 import { searchKnowledge, searchPastCases } from "./knowledge";
 import { LlmUnavailable, llmConfig, llmStatus } from "./llm";
 import { runLoop, type Step, str, type Tool } from "./loop";
 
-// Debounce: one queued job per case at a time. This is an optimisation only; correctness comes from the durable
-// marker on the case and the one-run-per-trigger key, and the sweep re-queues anything a restart lost.
-const queuedAt = new Map<string, number>();
-
-/** Queue a coordinator run for this case if something is pending. Safe to call after any write; never throws. */
+/**
+ * Queue a coordinator run for this case if something is pending. Safe to call after any write; never throws.
+ *
+ * At most one run per case waits in the queue, across server processes and restarts: a pg-boss singleton queue keyed
+ * by the case, enforced by a unique index. A run may be in progress while the next one waits, so a trigger that
+ * arrives mid-run is picked up straight after it. A duplicate submit is dropped by the database. Correctness never
+ * depended on this: the durable marker on the case and the one-run-per-trigger key make a duplicate run do nothing,
+ * and the sweep re-queues anything a restart lost. It keeps bursts of events from piling up duplicate jobs.
+ */
 export async function kickCoordinator(caseId: string | null | undefined) {
   if (!caseId) return;
   try {
     const c = await prisma.case.findUnique({ where: { id: caseId }, select: { agentPendingSince: true } });
     if (!c?.agentPendingSince) return;
-    if (Date.now() - (queuedAt.get(caseId) ?? 0) < 120_000) return;
-    queuedAt.set(caseId, Date.now());
-    await coordinatorJob.submit({ caseId });
+    await coordinatorJob.submit({ caseId }, { singletonKey: caseId, useSingletonQueue: true } as never);
   } catch (e) {
-    queuedAt.delete(caseId);
     console.warn("[coordinator] could not queue a run; the sweep will retry:", (e as Error)?.name);
   }
 }
@@ -71,7 +72,7 @@ export async function runCoordinator(caseId: string): Promise<{ status: string; 
   } catch (e) {
     if ((e as { code?: string })?.code !== "P2002") throw e;
     const prior = await prisma.agentRun.findUnique({ where: { triggerKey } });
-    if (prior && prior.status === "RUNNING" && Date.now() - prior.createdAt.getTime() > 15 * 60_000) {
+    if (prior && prior.status === "RUNNING" && Date.now() - prior.createdAt.getTime() > COORDINATOR_STALE_MS) {
       // The server stopped mid-run. The trigger is not run again (its actions may have half-happened), but it is not
       // dropped silently either: the managers are told.
       const abandoned = await prisma.agentRun.updateMany({ where: { id: prior.id, status: "RUNNING" }, data: { status: "FAILED", error: "abandoned (server restarted mid-run)", finishedAt: new Date() } });
@@ -88,7 +89,6 @@ export async function runCoordinator(caseId: string): Promise<{ status: string; 
     await clearPending();
     kickEmail();
     // A newer trigger may have arrived while this run was thinking.
-    queuedAt.delete(caseId);
     await kickCoordinator(caseId);
   };
 
@@ -108,8 +108,10 @@ export async function runCoordinator(caseId: string): Promise<{ status: string; 
     return { status: "skipped", runId };
   }
 
+  // The whole review, every model call in it, ends before its job could expire and be retried (see coordinatorPolicy).
+  const deadlineAt = started + COORDINATOR_RUN_BUDGET_MS;
   try {
-    const out = await traced("relay.agent.coordinator", { caseId, trigger }, () => reason(caseId, runId, trigger));
+    const out = await traced("relay.agent.coordinator", { caseId, trigger }, () => reason(caseId, runId, trigger, deadlineAt));
     steps.push(...out.steps);
     await finish("SUCCEEDED", out.text, out.endedBy === "step_limit" ? "stopped at the step limit" : null);
     mark("relay.agent.coordinator.done", { caseId, trigger, steps: steps.length });
@@ -117,9 +119,10 @@ export async function runCoordinator(caseId: string): Promise<{ status: string; 
   } catch (e) {
     // Not retried: tools may already have acted (a proposal saved, an offer sent), and the trigger is claimed. The case
     // keeps its state, and the people who must step in are told what is next.
-    const offline = e instanceof LlmUnavailable;
-    const why = offline ? e.reason : (e as Error)?.name || "error";
-    await reportBlocked(caseId, triggerKey, trigger, offline ? why : `an internal error (${why})`, offline);
+    const timedOut = e instanceof LlmUnavailable && Date.now() >= deadlineAt;
+    const offline = e instanceof LlmUnavailable && !timedOut;
+    const why = timedOut ? `the review took longer than ${COORDINATOR_RUN_BUDGET_MS / 60_000} minutes and was stopped` : offline ? (e as LlmUnavailable).reason : (e as Error)?.name || "error";
+    await reportBlocked(caseId, triggerKey, trigger, offline || timedOut ? why : `an internal error (${why})`, offline);
     await finish("FAILED", null, why);
     return { status: "failed", runId };
   }
@@ -211,7 +214,7 @@ async function residentFacts(caseId: string) {
   ];
 }
 
-async function reason(caseId: string, runId: string, trigger: string) {
+async function reason(caseId: string, runId: string, trigger: string, deadlineAt: number) {
   const first = await snapshot(caseId);
   const propertyId = first.c.propertyId;
   const refs = new Map<string, string>(); // "V1" -> vendor id, filled by list_vendors
@@ -364,7 +367,7 @@ async function reason(caseId: string, runId: string, trigger: string) {
     },
     {
       name: "recommend_escalation",
-      description: "Escalate only when there is a danger to people or the building right now (gas, smoke, sparks, flooding, water near electrics, someone trapped or in danger) that the triage missed. Not for contained leaks or ordinary breakdowns.",
+      description: "Escalate only when there is a danger to people or the building right now (gas, smoke, sparks, flooding, water near electrics, someone trapped or in danger) that the triage missed. Not for contained leaks, ordinary breakdowns or repairs that are merely urgent. The reason must name the danger.",
       parameters: { type: "object", properties: { reason: { type: "string" } }, required: ["reason"] },
       validate: (a) => (str(a.reason, 300).length >= 8 ? { ok: true, args: { reason: str(a.reason, 300) } } : { ok: false, error: "Give the reason in a sentence." }),
       run: async (a: { reason: string }) => escalate(caseId, runId, a.reason),
@@ -383,7 +386,7 @@ async function reason(caseId: string, runId: string, trigger: string) {
     },
   ];
   const autopilot = first.c.property.autopilotRoutine && first.c.severity === "ROUTINE";
-  return runLoop(PROMPT(first.c.property.name, trigger, autopilot), [{ role: "user", content: `Trigger: ${trigger}. Case ${caseRef(first.c.number)}. Decide the next step.` }], tools, 9);
+  return runLoop(PROMPT(first.c.property.name, trigger, autopilot), [{ role: "user", content: `Trigger: ${trigger}. Case ${caseRef(first.c.number)}. Decide the next step.` }], tools, 9, { deadlineAt });
 }
 
 // ───────────────────────── policy ─────────────────────────
@@ -472,6 +475,10 @@ async function escalate(caseId: string, runId: string, why: string) {
       await notify(tx, managers, c.id, `ai-escalated:${runId}`, { kind: "EMERGENCY", title: `Relay AI escalated ${caseRef(c.number)}`, body: why });
       return { ok: true, executed: true, message: "Escalated to the property manager." };
     }
+    // Only a suggestion is possible here, so it must make sense to the manager: a reason that denies any danger, or
+    // names none, contradicts "escalate" and is refused (nothing is saved, nobody is told).
+    const problem = escalationReasonProblem(why);
+    if (problem) return { ok: false, error: `Not saved: ${problem}. Escalation is only for a danger to people or the building right now. If the case is urgent but not dangerous, continue with the normal next step instead (for example propose_vendor).` };
     await tx.agentProposal.updateMany({ where: { caseId, kind: "ESCALATE", status: "PENDING" }, data: { status: "SUPERSEDED", outcome: "Replaced by a newer suggestion." } });
     await tx.agentProposal.create({ data: { caseId, runId, kind: "ESCALATE", payload: { reason: why }, rationale: why, policyNote: resumed ? "A manager already handled an escalation on this case and resumed it, so Relay AI can only suggest escalating again." : "Relay's safety rules found no hazard in the resident's report, so a manager decides whether to escalate.", status: "PENDING" } });
     await addEvent(tx, c.id, AGENT, { type: "AI_PROPOSAL", audience: "MANAGEMENT", message: `Relay AI suggests escalating: ${why}` });
