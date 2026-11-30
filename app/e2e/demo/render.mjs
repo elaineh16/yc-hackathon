@@ -10,7 +10,7 @@ import { chromium } from "@playwright/test";
 const [work, timeline, output] = process.argv.slice(2);
 if (!work || !timeline || !output) throw new Error("usage: render.mjs <workDir> <timeline.json> <output.mp4>");
 const here = dirname(fileURLToPath(import.meta.url));
-const TYPES = { ".html": "text/html", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".wav": "audio/wav", ".js": "text/javascript" };
+const TYPES = { ".html": "text/html", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".js": "text/javascript" };
 
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -42,6 +42,12 @@ const mediaDuration = await page.evaluate(() => window.__mediaDuration);
 const tl = JSON.parse(readFileSync(resolve(work, timeline), "utf-8"));
 const offset = Math.max(0, mediaDuration - tl.duration - 0.3);
 writeFileSync(`${output}.json`, JSON.stringify({ mediaDuration, timelineStart: Number(offset.toFixed(2)) }));
+// The picture is captured in real time but drawn on the audio clock. On a starved machine that clock falls behind, the
+// file comes out longer than the timeline, and the picture drifts against the sound: never ship such a file.
+if (offset > (tl.preroll ?? 4) + 1) {
+  console.error(`FAILED: the file is ${mediaDuration.toFixed(1)} s for a ${tl.duration.toFixed(1)} s timeline: rendering fell behind real time. Re-render on an idle machine.`);
+  process.exitCode = 1;
+}
 console.log(`saved ${output} (${(statSync(output).size / 1e6).toFixed(1)} MB, ${mediaDuration.toFixed(1)} s, timeline starts at ${offset.toFixed(2)} s), ${await page.title()}`);
 await browser.close();
 server.close();

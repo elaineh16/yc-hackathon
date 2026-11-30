@@ -16,7 +16,7 @@
 // and records it with Chrome's MediaRecorder. Driven by render.mjs; reads ?timeline=<url>.
 const W = 1920, H = 1080, FPS = 30;
 const canvas = document.getElementById("c");
-const ctx = canvas.getContext("2d");
+let ctx = canvas.getContext("2d"); // reassigned only while a cached stage is drawn (browserStage)
 const status = (s) => (document.title = s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
@@ -48,6 +48,17 @@ async function main() {
   const actx = new AudioContext({ sampleRate: 48000 });
   await actx.resume();
   const dest = actx.createMediaStreamDestination();
+  // Keep the audio clock in real time. The whole timeline runs on it, and after a stretch of silence (a cut with no
+  // narration after the call) Chrome drives a silent output from a slower timer: the picture then came out ~20% too
+  // long. A faint tone to the speaker output only (never to the recorded track) keeps the output from going silent.
+  {
+    const tone = actx.createOscillator();
+    const level = actx.createGain();
+    tone.frequency.value = 40;
+    level.gain.value = 0.001;
+    tone.connect(level).connect(actx.destination);
+    tone.start();
+  }
   const buffers = [];
   for (const a of tl.audio) buffers.push({ at: a.at, buf: await actx.decodeAudioData(await (await fetch(base + a.src)).arrayBuffer()), gain: a.gain ?? 1 });
 
@@ -177,6 +188,7 @@ function draw(p, t, tl, cache) {
     const img = cache.get(l.src);
     ctx.globalAlpha = l.alpha;
     if (c.device === "phone") drawPhone(c, img, t);
+    else if (c.device === "browser" && img) drawBrowser(c, img, t);
     else if (img) drawDesktop(c, img, t);
     ctx.globalAlpha = l.alpha;
     // A desktop scene's label is a lower third: it shows for its first seconds (after any opening title) and fades,
@@ -184,8 +196,15 @@ function draw(p, t, tl, cache) {
     const from = c.title ? c.title.to + 0.4 : 0;
     const since = t - c.start - from;
     const labelAlpha = since < 0 ? 0 : since < 0.4 ? since / 0.4 : since < 4.6 ? 1 : since < 5.2 ? (5.2 - since) / 0.6 : 0;
-    if (c.device === "phone" && c.side) side(c.side, Math.min(1, Math.max(0, (t - c.start + 0.2) / 0.6)) * l.alpha);
-    else if (c.label && labelAlpha > 0) {
+    // Beside a phone: who is on screen (after any opening title), and an optional standing badge (e.g. "replay").
+    const sideFrom = c.title ? c.title.to - 0.2 : -0.2;
+    if (c.device === "phone" && c.side) side(c.side, Math.min(1, Math.max(0, (t - c.start - sideFrom) / 0.6)) * l.alpha);
+    if (c.badge) {
+      ctx.globalAlpha = l.alpha * Math.min(1, Math.max(0, (t - c.start - 0.3) / 0.5));
+      chip(c.badge, c.device === "phone" ? 130 : 40, c.device === "phone" ? 250 : 36, "badge");
+      ctx.globalAlpha = l.alpha;
+    }
+    if (!(c.device === "phone" && c.side) && c.label && labelAlpha > 0) {
       ctx.globalAlpha = l.alpha * labelAlpha;
       chip(c.label, 40, 36, c.device === "phone" ? "light" : "dark");
       ctx.globalAlpha = l.alpha;
@@ -227,6 +246,74 @@ function drawDesktop(c, img, t) {
   }
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+}
+
+/** Desktop footage inside a quiet browser window on the dark stage (the same stage as the phone). */
+// The stage and the window around the footage do not change within a clip, and the window's soft shadow is costly on
+// a software canvas: drawn every frame it made rendering fall behind real time. It is drawn once per clip and reused.
+const browserChrome = new Map();
+function browserStage(c, iw, ih) {
+  const bar = 40, w = 1712, h = Math.round((w * ih) / iw), x = (W - w) / 2, y = (H - h - bar) / 2 + 6;
+  const key = `${c.url}|${iw}x${ih}`;
+  if (!browserChrome.has(key)) {
+    const off = document.createElement("canvas");
+    off.width = W;
+    off.height = H;
+    const o = off.getContext("2d");
+    const keep = ctx;
+    ctx = o; // the drawing helpers below draw on `ctx`
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, "#12151c");
+    g.addColorStop(1, "#1d222c");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,.45)";
+    ctx.shadowBlur = 60;
+    ctx.shadowOffsetY = 18;
+    roundRect(x, y, w, h + bar, 14, "#1f242d");
+    ctx.restore();
+    roundRect(x, y, w, h + bar, 14, null, "#3a404c");
+    for (const [i, col] of ["#ff5f57", "#febc2e", "#28c840"].entries()) {
+      ctx.beginPath();
+      ctx.arc(x + 24 + i * 22, y + bar / 2, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+    }
+    roundRect(x + w / 2 - 260, y + 9, 520, bar - 18, 11, "#2a3039");
+    ctx.fillStyle = "#9aa3ad";
+    ctx.font = "500 15px 'IBM Plex Sans', 'Segoe UI', sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.fillText(c.url ?? "relay · localhost", x + w / 2, y + bar / 2 + 1);
+    ctx.textAlign = "left";
+    ctx = keep;
+    browserChrome.set(key, off);
+  }
+  return { stage: browserChrome.get(key), bar, w, h, x, y };
+}
+function drawBrowser(c, img, t) {
+  const { stage, bar, w, h, x, y } = browserStage(c, img.width, img.height);
+  ctx.drawImage(stage, 0, 0);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y + bar, w, h);
+  ctx.clip();
+  let sx = 0, sy = 0, sw = img.width, sh = img.height;
+  const z = zoomRect(c, t);
+  if (z) {
+    const r = z.r;
+    const scale = Math.min(1.6, Math.max(1, Math.min(img.width / r.w, img.height / r.h)));
+    const vw = img.width / scale, vh = img.height / scale;
+    const cx = Math.max(vw / 2, Math.min(img.width - vw / 2, r.x + r.w / 2));
+    const cy = Math.max(vh / 2, Math.min(img.height - vh / 2, r.y + r.h / 2));
+    const tw = vw + (img.width - vw) * (1 - z.f), th = vh + (img.height - vh) * (1 - z.f);
+    const tx = cx + (img.width / 2 - cx) * (1 - z.f), ty = cy + (img.height / 2 - cy) * (1 - z.f);
+    sx = tx - tw / 2; sy = ty - th / 2; sw = tw; sh = th;
+  }
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, sx, sy, sw, sh, x, y + bar, w, h);
+  ctx.restore();
 }
 
 function drawPhone(c, img, t) {
@@ -281,7 +368,7 @@ function chip(text, x, y, tone, alignRight = false) {
   ctx.font = "600 24px 'IBM Plex Sans', 'Segoe UI', sans-serif";
   const w = ctx.measureText(text).width + 36, h = 46;
   const left = alignRight ? x - w : x;
-  const colors = { dark: ["rgba(17,19,24,.82)", "#ffffff"], light: ["rgba(255,255,255,.12)", "#e8eaef"], cut: ["rgba(232,93,4,.92)", "#ffffff"] }[tone];
+  const colors = { dark: ["rgba(17,19,24,.82)", "#ffffff"], light: ["rgba(255,255,255,.12)", "#e8eaef"], cut: ["rgba(232,93,4,.92)", "#ffffff"], badge: ["rgba(232,89,12,.16)", "#ffb183"] }[tone];
   roundRect(left, y, w, h, 23, colors[0]);
   ctx.fillStyle = colors[1];
   ctx.textBaseline = "middle";

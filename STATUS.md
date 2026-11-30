@@ -1,25 +1,24 @@
 # Relay status
 
-As of 2026-11-25, branch `relay-v1`: V1.1 plus the first V1.2 improvement, the chat safety net. The V1.2 audit and
-the evidence for each improvement are in [docs/engineering/](docs/engineering/). Everything marked as passing was run
-against the running application. The logs are in [docs/evidence/](docs/evidence/).
+As of 2026-11-30, branch `relay-v1`: the Relay V1.2 review candidate. Everything marked as passing was run against
+the running application, on the final code; the logs are in [docs/evidence/](docs/evidence/). The release notes,
+with the benchmark and every remaining limitation, are in [docs/FINAL_RELEASE.md](docs/FINAL_RELEASE.md).
 
 ## Results
 
 | Suite | Command (from `app/` unless noted) | Result | Log |
 | --- | --- | --- | --- |
 | Type-check | `npx tsc --noEmit -p tsconfig.json` | **clean** | |
-| Unit | `npx tsx --test tests/unit/*.test.ts` | **40 / 40 pass** | [unit-tests-run.txt](docs/evidence/unit-tests-run.txt) |
-| API: workflow, reliability, discovery, follow-ups, V1.1 rules, security review, chat safety net | `npx tsx --test --test-concurrency=1 tests/api/{workflow,reliability,discovery,followups,v11,audit,intake-safety}.test.ts` | **97 / 97 pass** | [api-tests-run.txt](docs/evidence/api-tests-run.txt) |
-| Browser journeys (Playwright, Chrome) | `cd app/e2e && npx playwright test journey --retries=1` | **18 / 18 pass** (2.7 min; none needed the retry) | [e2e-journey-run.txt](docs/evidence/e2e-journey-run.txt) |
-| Agents on the real model | `npx tsx --test --test-concurrency=1 tests/api/agent.test.ts` | **2 / 2 pass** on `qwen2.5:3b` (CPU), 2026-11-23 (V1.1): the intake agent converses and files through the server (159 s); the coordinator wakes on the case, uses its tools, and every proposal passes policy (56 s). **Re-run after the chat safety net (2026-11-25): not valid.** The host was starved for memory, the model evaluated prompts at 4.1 tokens/s, and every intake turn hit the 180 s deadline, so the intake test failed and the coordinator test was skipped. Re-run pending | [V1.1 log](docs/evidence/agent-tests-run.txt), [2026-11-25 attempt and diagnosis](docs/evidence/agent-tests-run-2026-11-25-starved-host.txt) |
-| Demo videos | `app/e2e/demo` (see [docs/demo/DEMO_RUNBOOK.md](docs/demo/DEMO_RUNBOOK.md)) | **Product demo** "Relay: from request to resolution": 5:26, 98% real app footage, live Fiber search, reviewed frame by frame while playing; narration onsets within 0.04 s of the timeline. **Technical walkthrough**: 4:49, audio and captions within 0.1 s | [docs/demo/](docs/demo/) |
+| Unit | `npx tsx --test tests/unit/*.test.ts` | **52 / 52 pass** | [unit-tests-run.txt](docs/evidence/unit-tests-run.txt) |
+| API: workflow, reliability, discovery, follow-ups, V1.1 rules, security review, chat and voice safety nets | `npx tsx --test --test-concurrency=1 tests/api/{workflow,reliability,discovery,followups,v11,audit,intake-safety,voice-safety}.test.ts` | **121 / 121 pass** | [api-tests-run.txt](docs/evidence/api-tests-run.txt) |
+| Browser journeys (Playwright, Chrome) | `cd app/e2e && npx playwright test journey` | **18 / 18 pass** | [e2e-journey-run.txt](docs/evidence/e2e-journey-run.txt) |
+| Agents on the real model | `npx tsx --test --test-concurrency=1 tests/api/agent.test.ts` | **2 / 2 pass** on `qwen2.5:3b` (CPU): the intake agent converses and files through the server (108 s); the coordinator wakes, uses its tools, and every proposal passes policy (66 s) | [agent-tests-run.txt](docs/evidence/agent-tests-run.txt) |
 | AI evaluation, deterministic, with the safety gate | `npx tsx tests/eval/deterministic.ts --gate` | **gate passes** | [eval-deterministic.json](docs/evidence/eval-deterministic.json) |
-| AI evaluation, live model | `tests/eval/live.ts`, `tests/eval/live-coordinator.ts` | see [docs/ai-eval.md](docs/ai-eval.md) | [eval-summary.json](docs/evidence/eval-summary.json) |
-| Chat safety net: does a chat report reach a person when the assistant fails? | `npx tsx tests/eval/intake-failures.ts after` (no model) | **8 / 8** scenarios reach a person (before the change: **0 / 8**); possible emergencies filed in 14–17 ms | [after](docs/evidence/intake-failures-after.json), [before](docs/evidence/intake-failures-before.json) |
-| Safety screen on chat words, every dataset | `npx tsx tests/eval/safety-screen.ts` | Emergencies filed during the chat: 23/23 tuned, 13/13 held-out v1, **7/13 held-out v2**; non-emergencies wrongly filed: 0/76, 1/17, 1/17 | [safety-screen.json](docs/evidence/safety-screen.json) |
-| GitHub Actions (`.github/workflows/ci.yml`) | type-check, unit, deterministic eval gate, every API suite, browser journeys, on Postgres and Mailpit with no model | **green** on `2c73cde`, the chat safety net, including its API suite and journey 6 ([push run 45706671163](https://github.com/elaineh16/yc-hackathon/actions/runs/45706671163), [PR run 45706682076](https://github.com/elaineh16/yc-hackathon/actions/runs/45706682076)); later commits change docs only | |
-| Screenshots, desktop, tablet and phone | `SCREENS=1 npx playwright test screens` | 28 | [docs/screenshots/v1.1/](docs/screenshots/v1.1/) |
+| **Production-path intake benchmark, blind held-out v3, one run** | `npx tsx tests/eval/production.ts --dataset heldout.v3.json` (model on) | **8 / 30 chats filed** within the turn limit (5 by the safety rules, 3 by the assistant); the 3B model usually kept asking. Full results: [04](docs/engineering/04-production-path-eval.md) | [eval-production-heldout-v3.json](docs/evidence/eval-production-heldout-v3.json) |
+| Voice, live on the user's ElevenLabs workspace | `scripts/elevenlabs-setup.mjs --check`, two automated calls, one real microphone call | **verified by hand**: setup 11/11; the microphone call was read back and filed as RLY-1485 | [02](docs/engineering/02-voice-safety-net.md), [RLY-1485](docs/evidence/voice-mic-test-RLY-1485.json) |
+| Chat safety net: does a chat report reach a person when the assistant fails? | `npx tsx tests/eval/intake-failures.ts after` (no model) | **8 / 8** scenarios reach a person (before V1.2: **0 / 8**) | [after](docs/evidence/intake-failures-after.json), [before](docs/evidence/intake-failures-before.json) |
+| GitHub Actions (`.github/workflows/ci.yml`) | type-check, unit, deterministic gate, every API suite, browser journeys, on Postgres and Mailpit with no model | see [FINAL_RELEASE.md](docs/FINAL_RELEASE.md) for the candidate commit's run | |
+| Screenshots, four widths, with a blank-page and overflow check | `SCREENS=1 npx playwright test screens` | see [docs/screenshots/v1.2/](docs/screenshots/v1.2/) | |
 
 The API and browser suites need the dev server running with `RELAY_TEST_HOOKS=true` and `FIBER_MODE=fixture`, and
 Mailpit on :1025/:8025. They reset all cases, and they refuse to start against a server whose Fiber mode could spend
@@ -83,17 +82,17 @@ No email was sent outside this machine.
 - **Fiber:** one live search (2 credits) is the whole of the live verification. Error responses (402, 429, 5xx) are
   tested against fixtures only.
 - **Model quality and speed:**
-  - The default model is a 3B model on CPU. It sometimes skips a question, picks the wrong tool, or over-escalates.
-    Policy contains every one of those (see [docs/ai-eval.md](docs/ai-eval.md)), but the conversation quality is
-    that of a small model.
-  - An intake turn takes about 10 to 40 s, and a coordinator review 30 to 90 s. A larger model is a configuration
-    change (`LLM_BASE_URL`, `LLM_MODEL`).
+  - The default model is a 3B model on CPU. On the production path it usually kept asking instead of filing (8 of
+    30 held-out chats filed, [04](docs/engineering/04-production-path-eval.md)). Nothing is lost: the safety rules
+    file the emergencies they recognise, and unfinished or circling chats reach a manager. Residents always have the
+    form.
+  - An intake turn takes about 46 s (median), and a coordinator review 30 to 90 s. A larger model is a configuration
+    change (`LLM_BASE_URL`, `LLM_MODEL`), and it was not measured.
 - **Chat safety net** ([details](docs/engineering/01-intake-safety-net.md#what-it-does-not-do-and-what-is-left)):
-  - It adds no detection beyond the rules: the held-out v2 emergencies the rules miss still depend on the model.
-  - A chat the rules cannot read, and that the resident stops answering, reaches a manager after 30 minutes.
+  - It adds no detection beyond the rules: emergencies the rules miss still depend on the model.
+  - A chat the rules cannot read reaches a manager when it circles (within 5 resident messages) or after 30 idle
+    minutes.
   - "Start over" sends nothing to review.
-- **Reminders across reopen cycles:** three notification keys are per case, not per round. A second round's
-  verification and approval reminders are skipped ([V12_BASELINE.md](docs/engineering/V12_BASELINE.md), improvement 4).
 - **Safety rules out of sample:** held-out v2 is the honest estimate (see [docs/ai-eval.md](docs/ai-eval.md)). The
   rules are one layer: the model's own reading also escalates, and every case a rule cannot place goes to a person.
 - **Email:** only Mailpit was used. A real SMTP server reports "accepted", which Relay never shows as delivered.
@@ -105,9 +104,8 @@ No email was sent outside this machine.
   - Background jobs run as Wasp registers them with pg-boss 8: one job per queue, picked up every 2 seconds. A burst
     of case events queues coordinator reviews one after another.
 - **Not built:** password reset, account management, photos, and creating a property from the UI.
-- **Voice:** not re-verified with a live microphone in V1.1 (V1 verified it in text mode through the real agent). The
-  ElevenLabs key now in `app/.env.server` is rejected by ElevenLabs (`401 invalid_api_key`, checked with a read-only
-  call on 2026-11-23), so voice intake cannot start until it is replaced.
+- **Voice:** verified by hand on the user's own ElevenLabs workspace (free plan, 15 call minutes a month): one real
+  microphone call and two automated calls. No voice test runs in CI.
 - **Not deployed:** it runs locally (see the README); no free host was found for a Node server, PostgreSQL and a
   model together.
 

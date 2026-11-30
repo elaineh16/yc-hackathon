@@ -158,7 +158,15 @@ type-checks, so it stayed down. They were rewritten to compile and run again; th
 
 ## Regression
 
-PENDING
+Run again on the final V1.2 code, after every later change (the voice safety net, the escalation fix, the
+circling guard and the UI redesign), on 2026-11-29/30. Nothing regressed:
+
+| Suite | Result | Log |
+| --- | --- | --- |
+| Unit | 52/52 | [unit-tests-run.txt](../evidence/unit-tests-run.txt) |
+| API, every suite, with the model off as in CI | 121/121 | [api-tests-run.txt](../evidence/api-tests-run.txt) |
+| Browser journeys (Chrome) | 18/18 | [e2e-journey-run.txt](../evidence/e2e-journey-run.txt) |
+| Agents on the real model (`qwen2.5:3b`) | 2/2 | [agent-tests-run.txt](../evidence/agent-tests-run.txt) |
 
 ## Limits
 

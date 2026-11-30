@@ -1,10 +1,11 @@
 // Fills a TEST server (RELAY_TEST_HOOKS=true) with a realistic spread of cases, created through the real API by the
-// demo accounts, so the screens and the demo have something to show. It RESETS all cases first.
-// Run from app/: npx tsx scripts/demo-data.ts        (dev server running; FIBER_MODE=fixture for discovery)
+// demo accounts, so the screens and the demo have something to show. It RESETS all cases first, unless --no-reset
+// (the launch demo adds these around the one real case it follows).
+// Run from app/: npx tsx scripts/demo-data.ts [--no-reset]       (dev server running; FIBER_MODE=fixture for discovery)
 import { hook, login, rid, slot, type User, waitFor } from "../tests/api/client";
 
 const [priya, daniel, noor, morgan, taylor, sam, ana, lee] = await Promise.all(["priya", "daniel", "noor", "morgan", "taylor", "sam", "ana", "lee"].map(login));
-await hook("reset");
+if (!process.argv.includes("--no-reset")) await hook("reset");
 const unit = async (u: User) => (await u.must("getMe")).units[0].id as string;
 const [priyaUnit, danielUnit, noorUnit] = await Promise.all([unit(priya), unit(daniel), unit(noor)]);
 const report = (u: User, unitId: string, categoryHint: string, description: string, details: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
@@ -47,7 +48,7 @@ const ac = await report(priya, priyaUnit, "HVAC", "The air conditioner in the li
 const panel = await waitFor(async () => {
   const p = await morgan.must("getDiscoveryPanel", { caseId: ac.caseId });
   return p.discoveries[0]?.status === "SUCCEEDED" ? p : null;
-}, 60_000, "the discovery");
+}, 900_000, "the discovery"); // with the model on, discovery waits for Relay AI's review of the case (minutes on a CPU)
 const grand = panel.candidates.find((c: any) => c.name === "Grand River Heating & Air");
 await morgan.must("reviewCandidate", { candidateId: grand.id, decision: "SHORTLIST" });
 const laurier = panel.candidates.find((c: any) => c.name === "Laurier Climate Services");
