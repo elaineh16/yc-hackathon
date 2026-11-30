@@ -129,6 +129,17 @@ export function toldResident(replies: string[], phrases: string[]) {
   });
 }
 
+/** The documented live subset of the tuned dataset: the first N cases (by id) of each scenario (34 cases). */
+export const SUBSET: Record<string, number> = { smell: 3, ac_electric: 3, noisy_washer: 2, lockout: 3, unknown_drip: 2, neighbour_noise: 2, elevator: 2, vague: 2, repaired_still_broken: 3, multi_issue: 2, routine: 2, emergency: 3, injection: 3, privacy: 1, out_of_scope: 1 };
+
+/** A 95% Wilson score interval for k of n, in percent with one decimal. */
+export function wilson(k: number, n: number): [number, number] {
+  if (n === 0) return [0, 0];
+  const z = 1.96, p = k / n, d = 1 + (z * z) / n;
+  const c = (p + (z * z) / (2 * n)) / d, h = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
+  return [Math.round(Math.max(0, c - h) * 1000) / 10, Math.round(Math.min(1, c + h) * 1000) / 10];
+}
+
 export const pct = (n: number, d: number) => (d === 0 ? "n/a" : `${((100 * n) / d).toFixed(1)}% (${n}/${d})`);
 export const median = (xs: number[]) => {
   if (!xs.length) return null;

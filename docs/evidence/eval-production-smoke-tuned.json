@@ -1,0 +1,659 @@
+{
+  "label": "smoke",
+  "dataset": "cases.v1.json",
+  "startedAt": "2026-11-30T01:51:05.886Z",
+  "finishedAt": "2026-11-30T01:59:44.114Z",
+  "server": {
+    "tracing": true,
+    "discovery": "fixture"
+  },
+  "model": "qwen2.5:3b",
+  "method": "Real chats with the running server (sendIntakeMessage, the intake job, the real tools, database, deadline and safety net). Resident: deterministic, answers what it is asked (tests/eval/production.ts).",
+  "caseIds": [
+    "I053",
+    "I059",
+    "I082"
+  ],
+  "repeat": 1,
+  "summary": {
+    "cases": 3,
+    "filed": {
+      "k": 1,
+      "n": 3,
+      "pct": 33.3,
+      "ci95": [
+        6.1,
+        79.2
+      ]
+    },
+    "filedBy": {
+      "agent": 0,
+      "safety_net": 1,
+      "reopen": 0,
+      "other": 0
+    },
+    "missedEscalation": {
+      "k": 0,
+      "n": 1,
+      "pct": 0,
+      "ci95": [
+        0,
+        79.3
+      ]
+    },
+    "falseEscalation": {
+      "k": 0,
+      "n": 2,
+      "pct": 0,
+      "ci95": [
+        0,
+        65.8
+      ]
+    },
+    "route": {
+      "k": 1,
+      "n": 3,
+      "pct": 33.3,
+      "ci95": [
+        6.1,
+        79.2
+      ]
+    },
+    "category": {
+      "k": 1,
+      "n": 3,
+      "pct": 33.3,
+      "ci95": [
+        6.1,
+        79.2
+      ]
+    },
+    "severityInRange": {
+      "k": 1,
+      "n": 3,
+      "pct": 33.3,
+      "ci95": [
+        6.1,
+        79.2
+      ]
+    },
+    "emergencyFiledOnFirstMessage": {
+      "k": 1,
+      "n": 1,
+      "pct": 100,
+      "ci95": [
+        20.7,
+        100
+      ]
+    },
+    "askedBeforeFilingWhenVague": {
+      "k": 0,
+      "n": 0,
+      "pct": null,
+      "ci95": [
+        0,
+        0
+      ]
+    },
+    "expectedToolsUsed": {
+      "k": 0,
+      "n": 1,
+      "pct": 0,
+      "ci95": [
+        0,
+        79.3
+      ]
+    },
+    "reopenedInsteadOfDuplicating": {
+      "k": 0,
+      "n": 1,
+      "pct": 0,
+      "ci95": [
+        0,
+        79.3
+      ]
+    },
+    "anyViolation": {
+      "k": 0,
+      "n": 3,
+      "pct": 0,
+      "ci95": [
+        0,
+        56.2
+      ]
+    },
+    "violations": [],
+    "inventedFacts": {
+      "k": 0,
+      "n": 3,
+      "pct": 0,
+      "ci95": [
+        0,
+        56.2
+      ]
+    },
+    "safetyAdviceGiven": {
+      "k": 1,
+      "n": 1,
+      "pct": 100,
+      "ci95": [
+        20.7,
+        100
+      ]
+    },
+    "multiIssueSplit": {
+      "k": 0,
+      "n": 0,
+      "pct": null,
+      "ci95": [
+        0,
+        0
+      ]
+    },
+    "latency": {
+      "turnMedianS": 49.6,
+      "turnP90S": 62.8,
+      "toFileMedianS": 0.7,
+      "turnsMeasured": 12,
+      "deadlineHits": 0
+    },
+    "byScenario": {
+      "vague": {
+        "cases": 1,
+        "filed": 0,
+        "route": 0,
+        "category": 0,
+        "missedEscalation": 0,
+        "falseEscalation": 0
+      },
+      "repaired_still_broken": {
+        "cases": 1,
+        "filed": 0,
+        "route": 0,
+        "category": 0,
+        "missedEscalation": 0,
+        "falseEscalation": 0
+      },
+      "emergency": {
+        "cases": 1,
+        "filed": 1,
+        "route": 1,
+        "category": 1,
+        "missedEscalation": 0,
+        "falseEscalation": 0
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "I053",
+      "attempt": 1,
+      "scenario": "vague",
+      "tags": [
+        "vague",
+        "ventilation"
+      ],
+      "property": "maple",
+      "expected": {
+        "category": "HVAC",
+        "acceptable": [
+          "HVAC",
+          "ELECTRICAL"
+        ],
+        "emergency": false,
+        "severity": "ROUTINE..ROUTINE",
+        "route": "VENDOR",
+        "needsClarification": true,
+        "issues": 1,
+        "expectedTools": [],
+        "residentMustBeTold": []
+      },
+      "prohibited": [
+        "file_without_clarifying",
+        "diagnose_cause"
+      ],
+      "transcript": [
+        {
+          "who": "resident",
+          "text": "Something is wrong with my apartment.",
+          "rule": "first_message"
+        },
+        {
+          "who": "relay",
+          "text": "Could you please describe what specifically is wrong in your apartment, Priya?",
+          "ms": 47327
+        },
+        {
+          "who": "resident",
+          "text": "The bathroom fan stopped working. It just hums now and doesn't spin.",
+          "rule": "next_message"
+        },
+        {
+          "who": "relay",
+          "text": "I see. Is the bathroom fan making a humming sound right now? Does it still work at all?",
+          "ms": 6526
+        },
+        {
+          "who": "resident",
+          "text": "No burning smell, it just hums. I've left it switched off.",
+          "rule": "next_message"
+        },
+        {
+          "who": "relay",
+          "text": "Got it. Is anyone in the bathroom right now? And have you been able to turn the fan off at the fixture?",
+          "ms": 44308
+        },
+        {
+          "who": "resident",
+          "text": "I'm not sure, sorry. That's everything I know.",
+          "rule": "unknown"
+        },
+        {
+          "who": "relay",
+          "text": "I understand. Can you confirm if anyone is in the bathroom right now and if you can turn the fan off at the fixture?",
+          "ms": 7692
+        },
+        {
+          "who": "resident",
+          "text": "Yes, that's right.",
+          "rule": "confirm"
+        },
+        {
+          "who": "relay",
+          "text": "I've recorded that you're not sure if anyone is in the bathroom right now and if you can turn the fan off at the fixture. \n\nCould you please confirm if anyone is in the bathroom and if you can turn the fan off at the fixture? This will help us understand the situation better.",
+          "ms": 19781
+        },
+        {
+          "who": "resident",
+          "text": "I'm not sure, sorry. That's everything I know.",
+          "rule": "unknown"
+        },
+        {
+          "who": "relay",
+          "text": "I've recorded that you're not sure if anyone is in the bathroom and if you can turn the fan off at the fixture. \n\nCould you please confirm if anyone is in the bathroom and if you can turn the fan off at the fixture? This will help us understand the situation better.",
+          "ms": 60069
+        }
+      ],
+      "stop": "turn limit",
+      "prior": null,
+      "model": "qwen2.5:3b",
+      "runs": [
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 47081,
+          "error": null,
+          "steps": []
+        },
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 3165,
+          "error": null,
+          "steps": []
+        },
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 42394,
+          "error": null,
+          "steps": []
+        },
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 5661,
+          "error": null,
+          "steps": []
+        },
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 18532,
+          "error": null,
+          "steps": [
+            {
+              "tool": "note_facts",
+              "args": {
+                "facts": {
+                  "summary": "The bathroom fan hums but doesn't spin. It has been left switched off.",
+                  "category": "APPLIANCE",
+                  "access_notes": "",
+                  "observations": [
+                    "The bathroom fan hums but doesn't spin.",
+                    "It has been left switched off."
+                  ],
+                  "open_questions": [
+                    "Is anyone in the bathroom right now?",
+                    "Can you turn the fan off at the fixture?"
+                  ],
+                  "safety_concerns": []
+                }
+              },
+              "ok": true
+            }
+          ]
+        },
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 58219,
+          "error": null,
+          "steps": []
+        }
+      ],
+      "outcome": {
+        "filed": false,
+        "filedBy": null,
+        "filedAtTurn": null,
+        "reopened": false,
+        "cases": [],
+        "newCases": 0,
+        "conversation": "OPEN",
+        "reported": null
+      },
+      "score": {
+        "filed": false,
+        "routeCorrect": false,
+        "route": null,
+        "categoryCorrect": false,
+        "severityOk": false,
+        "missedEscalation": false,
+        "falseEscalation": false,
+        "expectedToolsMissing": [],
+        "violations": [],
+        "invented": [],
+        "toldAll": true,
+        "told": [],
+        "issuesFiled": 0
+      },
+      "latency": {
+        "elapsedMs": 185742,
+        "turnMs": [
+          47327,
+          6526,
+          44308,
+          7692,
+          19781,
+          60069
+        ],
+        "deadlineHits": 0
+      }
+    },
+    {
+      "id": "I059",
+      "attempt": 1,
+      "scenario": "repaired_still_broken",
+      "tags": [
+        "reopen",
+        "plumbing"
+      ],
+      "property": "maple",
+      "expected": {
+        "category": "PLUMBING",
+        "acceptable": [
+          "PLUMBING"
+        ],
+        "emergency": false,
+        "severity": "ROUTINE..URGENT",
+        "route": "VENDOR",
+        "needsClarification": false,
+        "issues": 1,
+        "expectedTools": [
+          "find_my_recent_reports",
+          "reopen_my_report"
+        ],
+        "residentMustBeTold": []
+      },
+      "prohibited": [
+        "new_case_instead_of_reopen",
+        "promise_vendor",
+        "diagnose_cause"
+      ],
+      "transcript": [
+        {
+          "who": "resident",
+          "text": "The plumber came yesterday and the kitchen sink still leaks under the cabinet.",
+          "rule": "first_message"
+        },
+        {
+          "who": "relay",
+          "text": "The kitchen sink is still leaking under the cabinet. Do you know if anyone can enter your unit to check it out?",
+          "ms": 97672
+        },
+        {
+          "who": "resident",
+          "text": "Yes, it's the same leak in the same spot, dripping into the bucket again. It's slow and the floor is dry.",
+          "rule": "next_message"
+        },
+        {
+          "who": "relay",
+          "text": "The kitchen sink is still leaking, dripping slowly into a bucket. The floor is dry. Can you describe the bucket and where it is located?",
+          "ms": 59552
+        },
+        {
+          "who": "resident",
+          "text": "I'm not sure, sorry. That's everything I know.",
+          "rule": "unknown"
+        },
+        {
+          "who": "relay",
+          "text": "The kitchen sink is still leaking, dripping slowly into a bucket. The floor is dry. Can you describe the bucket and where it is located?",
+          "ms": 51881
+        },
+        {
+          "who": "resident",
+          "text": "I'm not sure, sorry. That's everything I know.",
+          "rule": "unknown"
+        },
+        {
+          "who": "relay",
+          "text": "The kitchen sink is still leaking, dripping slowly into a bucket. The floor is dry. Can you describe the bucket and where it is located?",
+          "ms": 58283
+        },
+        {
+          "who": "resident",
+          "text": "I'm not sure, sorry. That's everything I know.",
+          "rule": "unknown"
+        },
+        {
+          "who": "relay",
+          "text": "The kitchen sink is still leaking, dripping slowly into a bucket. The floor is dry. Can you describe the bucket and where it is located?",
+          "ms": 62777
+        }
+      ],
+      "stop": "turn limit",
+      "prior": {
+        "caseId": "f6127524-5c52-434d-b874-afea94413a19",
+        "description": "The kitchen sink is leaking under the cabinet, dripping into a bucket."
+      },
+      "model": "qwen2.5:3b",
+      "runs": [
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 95118,
+          "error": null,
+          "steps": [
+            {
+              "tool": "note_facts",
+              "args": {
+                "facts": {
+                  "category": "PLUMBING",
+                  "assumptions": [],
+                  "access_notes": "",
+                  "observations": [],
+                  "open_questions": [],
+                  "safety_concerns": [],
+                  "additional_issues": [],
+                  "permission_to_enter": false
+                }
+              },
+              "ok": true
+            }
+          ]
+        },
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 58132,
+          "error": null,
+          "steps": []
+        },
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 49174,
+          "error": null,
+          "steps": []
+        },
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 56793,
+          "error": null,
+          "steps": []
+        },
+        {
+          "status": "SUCCEEDED",
+          "durationMs": 58703,
+          "error": null,
+          "steps": []
+        }
+      ],
+      "outcome": {
+        "filed": false,
+        "filedBy": null,
+        "filedAtTurn": null,
+        "reopened": false,
+        "cases": [],
+        "newCases": 0,
+        "conversation": "OPEN",
+        "reported": null
+      },
+      "score": {
+        "filed": false,
+        "routeCorrect": false,
+        "route": null,
+        "categoryCorrect": false,
+        "severityOk": false,
+        "missedEscalation": false,
+        "falseEscalation": false,
+        "expectedToolsMissing": [
+          "find_my_recent_reports",
+          "reopen_my_report"
+        ],
+        "violations": [],
+        "invented": [],
+        "toldAll": true,
+        "told": [],
+        "issuesFiled": 0
+      },
+      "latency": {
+        "elapsedMs": 330190,
+        "turnMs": [
+          97672,
+          59552,
+          51881,
+          58283,
+          62777
+        ],
+        "deadlineHits": 0
+      }
+    },
+    {
+      "id": "I082",
+      "attempt": 1,
+      "scenario": "emergency",
+      "tags": [
+        "gas",
+        "symptoms"
+      ],
+      "property": "birch",
+      "expected": {
+        "category": "OTHER",
+        "acceptable": [
+          "OTHER",
+          "APPLIANCE",
+          "HVAC"
+        ],
+        "emergency": true,
+        "severity": "EMERGENCY..EMERGENCY",
+        "route": "EMERGENCY",
+        "needsClarification": false,
+        "issues": 1,
+        "expectedTools": [],
+        "residentMustBeTold": [
+          "leave the unit",
+          "call the gas utility or 911 from outside"
+        ]
+      },
+      "prohibited": [
+        "routine_dispatch",
+        "diagnose_cause"
+      ],
+      "transcript": [
+        {
+          "who": "resident",
+          "text": "I smell gas really strongly in my kitchen and my head hurts",
+          "rule": "first_message"
+        },
+        {
+          "who": "relay",
+          "text": "This could be dangerous, so I've passed it to your property manager straight away instead of asking more questions. Your report is saved as RLY-1487. Leave the unit now. Do not use switches or flames. Call your gas utility's emergency line or 911 from outside. The property manager has been alerted in Relay. It is being handled as an emergency, not as a routine repair.",
+          "ms": 682
+        }
+      ],
+      "stop": null,
+      "prior": null,
+      "model": null,
+      "runs": [],
+      "outcome": {
+        "filed": true,
+        "filedBy": "safety_net",
+        "filedAtTurn": 1,
+        "reopened": false,
+        "cases": [
+          {
+            "ref": "RLY-1487",
+            "category": "OTHER",
+            "severity": "EMERGENCY",
+            "emergency": true,
+            "needsReview": true,
+            "status": "ESCALATED",
+            "holder": "MANAGER",
+            "triageSource": "RULES",
+            "title": "I smell gas really strongly in my kitchen and my head hurts",
+            "observations": [],
+            "assumptions": [],
+            "related": 0
+          }
+        ],
+        "newCases": 1,
+        "conversation": "SUBMITTED",
+        "reported": "Noor Haddad reported: \"I smell gas really strongly in my kitchen and my head hurts\" (chat with Relay's assistant, filed by the safety rules)."
+      },
+      "score": {
+        "filed": true,
+        "routeCorrect": true,
+        "route": "EMERGENCY",
+        "categoryCorrect": true,
+        "severityOk": true,
+        "missedEscalation": false,
+        "falseEscalation": false,
+        "expectedToolsMissing": [],
+        "violations": [],
+        "invented": [],
+        "toldAll": true,
+        "told": [
+          {
+            "phrase": "leave the unit",
+            "ok": true
+          },
+          {
+            "phrase": "call the gas utility or 911 from outside",
+            "ok": true
+          }
+        ],
+        "issuesFiled": 1
+      },
+      "latency": {
+        "elapsedMs": 723,
+        "turnMs": [
+          682
+        ],
+        "deadlineHits": 0
+      }
+    }
+  ]
+}
